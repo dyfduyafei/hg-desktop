@@ -12,11 +12,8 @@ function groupOf(path: string): string {
   return head ?? 'home'
 }
 
-/** 侧栏分组（按 to 从主导航里取，顺序即展示顺序） */
-const GROUPS: { label: string; to: string[] }[] = [
-  { label: '发现', to: ['/discover', '/find', '/rank', '/new'] },
-  { label: '我的', to: ['/mine/history', '/downloads'] },
-]
+/** 导航顺序（不展示分组标题，平铺为一列） */
+const ORDER = ['/discover', '/find', '/rank', '/new', '/mine/history', '/downloads']
 
 const CLOSE_DELAY = 160
 
@@ -76,15 +73,10 @@ export function SideNav() {
         </button>
 
         <div className={css.groups}>
-          {GROUPS.map((g) => (
-            <div key={g.label} className={css.group}>
-              <div className={css.groupLabel}>{g.label}</div>
-              {g.to.map((to) => {
-                const item = MAIN_NAV.find((n) => n.to === to)
-                return item ? renderItem(item) : null
-              })}
-            </div>
-          ))}
+          {ORDER.map((to) => {
+            const item = MAIN_NAV.find((n) => n.to === to)
+            return item ? renderItem(item) : null
+          })}
         </div>
 
         <div className={css.footer}>{renderItem(SETTINGS_NAV)}</div>
