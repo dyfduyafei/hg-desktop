@@ -6,9 +6,9 @@ export interface PosterCardProps {
   badge?: string
   /**
    * 角标配色：first=金（红果首发）/ hot=橙红（爆剧）/ fresh=青绿（新剧）
-   * / kind=黑玻璃小标签（我的页的「真人剧 / AI剧」）
+   * / kind=黑玻璃小标签（我的页「真人剧」）/ kindAi=同款再透一档（「AI剧」）
    */
-  badgeKind?: 'first' | 'hot' | 'fresh' | 'kind'
+  badgeKind?: 'first' | 'hot' | 'fresh' | 'kind' | 'kindAi'
   /** 占位封面的色相（没有封面图时用渐变顶着） */
   hue?: number
   /** 真实封面地址（走内核 /api/img 代理后已经是可直连的 URL） */
@@ -51,7 +51,16 @@ export function PosterCard({
         )}
         {/* 角标压在封面左上角，跟封面同一个圆角——别做成浮动胶囊 */}
         {badge && (
-          <span className={badgeKind ? `${css.badge} ${css[`badge_${badgeKind}`]}` : css.badge}>
+          // kindAi 是「kind 的黑玻璃 + 更透的底」，两层都挂上
+          <span
+            className={
+              badgeKind === 'kindAi'
+                ? `${css.badge} ${css.badge_kind} ${css.badge_kindAi}`
+                : badgeKind
+                  ? `${css.badge} ${css[`badge_${badgeKind}`]}`
+                  : css.badge
+            }
+          >
             {badge}
           </span>
         )}

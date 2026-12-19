@@ -109,11 +109,11 @@ export function MinePage() {
   }, [items])
 
   /** 红果 App 只有「真人剧 / AI剧」两档：AI 短剧和 AI 漫剧都算 AI剧 */
-  const kindBadge = (it: MineItem): { text: string } | undefined => {
+  const kindBadge = (it: MineItem): { text: string; ai: boolean } | undefined => {
     if (tab !== 'history' && tab !== 'fav') return undefined
     const k = it.kind || (it.series_id ? kindOf[it.series_id] : '') || ''
-    if (k === 'real') return { text: '真人剧' }
-    if (k) return { text: 'AI剧' }
+    if (k === 'real') return { text: '真人剧', ai: false }
+    if (k) return { text: 'AI剧', ai: true }
     return undefined
   }
 
@@ -184,7 +184,7 @@ export function MinePage() {
                   title={it.title}
                   subtitle={it.sub}
                   badge={kindBadge(it)?.text}
-                  badgeKind="kind"
+                  badgeKind={kindBadge(it)?.ai ? 'kindAi' : 'kind'}
                   cover={img(it.cover)}
                   hue={(i * 47 + 200) % 360}
                   onClick={() => {

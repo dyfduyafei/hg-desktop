@@ -75,8 +75,14 @@
   font-weight: 500;
   letter-spacing: 0.2px;
   background: rgba(0, 0, 0, 0.55);
+  color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+/* AI剧：同一套黑底白字，只把底色再透一档 */
+.badge_kindAi {
+  background: rgba(0, 0, 0, 0.42);
 }
 
 .fakeTitle {
