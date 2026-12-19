@@ -12,9 +12,9 @@
 .panel {
   position: absolute;
   left: 8px;
-  top: 8px;
-  /* 高度自适应内容，不撑满；超高时在 max-height 内滚动 */
-  max-height: calc(100% - 16px);
+  top: 50%;
+  /* 高度自适应内容并相对左缘垂直居中；超高时在 max-height 内滚动 */
+  max-height: calc(100% - 24px);
   width: var(--drawer-w);
   display: flex;
   flex-direction: column;
@@ -23,13 +23,13 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow-panel);
-  transform: translateX(calc(-100% - 24px));
+  transform: translateY(-50%) translateX(calc(-100% - 24px));
   transition: transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
   pointer-events: none;
 }
 
 .panel[data-open='true'] {
-  transform: translateX(0);
+  transform: translateY(-50%) translateX(0);
   pointer-events: auto;
 }
 
