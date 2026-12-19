@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
@@ -186,7 +187,8 @@ export function FindPage() {
                   key={`${sid ?? it.title}-${i}`}
                   title={it.title}
                   subtitle={it.episode_count ? `全${it.episode_count}集` : it.categories?.[0]}
-                  badge={it.labels?.[0]}
+                  badge={pickBadge(it, { hotAt: 20_000_000 })?.text}
+                  badgeKind={pickBadge(it, { hotAt: 20_000_000 })?.kind}
                   cover={img(it.cover_url)}
                   hue={(i * 31 + 340) % 360}
                   onClick={() => sid && navigate(`/series/${sid}`)}

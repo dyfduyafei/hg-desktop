@@ -4,6 +4,8 @@ export interface PosterCardProps {
   title: string
   subtitle?: string
   badge?: string
+  /** 角标配色：首发=紫红 / 爆剧=橙红 / 新剧=青绿（跟旧工程一套） */
+  badgeKind?: 'first' | 'hot' | 'fresh'
   /** 占位封面的色相（没有封面图时用渐变顶着） */
   hue?: number
   /** 真实封面地址（走内核 /api/img 代理后已经是可直连的 URL） */
@@ -16,7 +18,15 @@ export interface PosterCardProps {
  * 剧集卡片：封面 + 下方剧名/信息是一个整体，但 hover 动效只作用于封面，
  * 文字不变色、不位移、不加白底（旧版被反复吐槽的点，在地基里一次做对）。
  */
-export function PosterCard({ title, subtitle, badge, hue = 350, cover, onClick }: PosterCardProps) {
+export function PosterCard({
+  title,
+  subtitle,
+  badge,
+  badgeKind,
+  hue = 350,
+  cover,
+  onClick,
+}: PosterCardProps) {
   return (
     <div
       className={`${css.card} ${onClick ? css.clickable : ''}`}
@@ -36,7 +46,12 @@ export function PosterCard({ title, subtitle, badge, hue = 350, cover, onClick }
         ) : (
           <span className={css.fakeTitle}>{title}</span>
         )}
-        {badge && <span className={css.badge}>{badge}</span>}
+        {/* 角标压在封面左上角，跟封面同一个圆角——别做成浮动胶囊 */}
+        {badge && (
+          <span className={badgeKind ? `${css.badge} ${css[`badge_${badgeKind}`]}` : css.badge}>
+            {badge}
+          </span>
+        )}
       </div>
       <div className={css.meta}>
         <p className={css.title}>{title}</p>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
 import { useRefreshNonce } from '../app/navStore'
 import { navigate } from '../app/router'
@@ -110,7 +111,8 @@ export function CatalogPage({ group, title, desc, chips }: CatalogPageProps) {
                 key={`${it.series_id ?? it.id ?? it.title}-${i}`}
                 title={it.title}
                 subtitle={subtitleOf(it)}
-                badge={it.labels?.[0]}
+                badge={pickBadge(it)?.text}
+                badgeKind={pickBadge(it)?.kind}
                 cover={img(it.cover_url)}
                 hue={(i * 31 + 340) % 360}
                 onClick={() => {
