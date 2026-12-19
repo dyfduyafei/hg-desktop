@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { navigate, useRoute } from '../app/router'
 import { useTheme } from '../app/themeStore'
+import { isLoggedIn, useAccount } from '../app/accountStore'
+import { img } from '../api'
 import { Icon } from './Icon'
 import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
@@ -30,6 +32,9 @@ export function TopBar() {
   const route = useRoute()
   const showSearch = route.group !== 'settings'
   const { theme, toggle } = useTheme()
+  const loggedIn = useAccount(isLoggedIn)
+  const profile = useAccount((s) => s.profile)
+  const openLogin = useAccount((s) => s.openLogin)
 
   return (
     <header
@@ -104,9 +109,17 @@ export function TopBar() {
           )}
         </button>
 
-        <button type="button" className={css.login} onClick={() => navigate('/mine/history')}>
-          <Icon name="user" size={15} />
-          <span>登录</span>
+        <button
+          type="button"
+          className={css.login}
+          onClick={() => (loggedIn ? navigate('/mine/history') : openLogin())}
+        >
+          {loggedIn && profile?.avatar ? (
+            <img className={css.loginAvatar} src={img(profile.avatar)} alt="" draggable={false} />
+          ) : (
+            <Icon name="user" size={15} />
+          )}
+          <span>{loggedIn ? profile?.nickname || '我的' : '登录'}</span>
         </button>
 
         <button type="button" className={css.iconBtn} onClick={() => navigate('/settings')}>

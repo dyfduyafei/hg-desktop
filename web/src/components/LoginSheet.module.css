@@ -1,0 +1,107 @@
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(3px);
+  animation: fade 0.16s ease;
+}
+
+.sheet {
+  width: 320px;
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: var(--bg-elevated);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
+  animation: pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.x {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-3);
+}
+.x:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.qrBox {
+  position: relative;
+  margin: 16px auto 0;
+  width: 208px;
+  height: 208px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+
+.qr {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.qrEmpty {
+  color: var(--text-3);
+}
+
+.qrBox[data-phase='loading'] .qr,
+.qrBox[data-phase='dead'] .qr,
+.qrBox[data-phase='error'] .qr {
+  opacity: 0.18;
+  filter: grayscale(1);
+}
+
+.refresh {
+  position: absolute;
+  inset: auto 0 0;
+  height: 34px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.hint {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.foot {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}

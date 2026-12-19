@@ -40,6 +40,19 @@ export function coreUrl(): Promise<string> {
   return pending
 }
 
+async function send<T>(path: string, method: 'POST' | 'DELETE', body?: unknown): Promise<T> {
+  const root = await coreUrl()
+  const res = await fetch(root + path, {
+    method,
+    cache: 'no-store',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+  return res.json() as Promise<T>
+}
+
 async function get<T>(path: string): Promise<T> {
   const root = await coreUrl()
   const res = await fetch(root + path, { cache: 'no-store', signal: AbortSignal.timeout(30000) })
@@ -88,4 +101,67 @@ export const api = {
   /** 新剧：按日期推 */
   newest: (cursor = '') =>
     get<Paged<ListItem>>(`/api/new?cursor=${encodeURIComponent(cursor)}`),
+}
+
+export type AccountState = {
+  logged_in: boolean
+  uid?: string
+  nickname?: string
+  avatar?: string
+  mobile?: string
+}
+
+export type MineProfile = {
+  logged_in: boolean
+  uid?: string
+  red_id?: string
+  nickname?: string
+  avatar?: string
+  signature?: string
+  vip?: boolean
+}
+
+/** 我的页三类列表（历史 / 收藏 / 预约）字段是一致的 */
+export type MineItem = {
+  series_id?: string
+  title: string
+  cover?: string
+  sub?: string
+  episode?: number
+  episode_cnt?: number
+}
+
+export type MineList = {
+  items: MineItem[]
+  has_more?: boolean
+  cursor?: string
+  total?: number
+  logged_in?: boolean
+  reason?: string
+}
+
+export const accountApi = {
+  state: () => get<AccountState>('/api/account'),
+  profile: () => get<MineProfile>('/api/mine/profile'),
+  logout: () => send<AccountState>('/api/account', 'DELETE'),
+  qrCode: () =>
+    get<{ ok: boolean; token?: string; qr?: string; expire_at?: number; description?: string }>(
+      '/api/login/qrcode',
+    ),
+  qrCheck: (token: string) =>
+    get<{
+      ok: boolean
+      status: string
+      logged_in?: boolean
+      token?: string
+      qr?: string
+    } & Partial<AccountState>>(`/api/login/qrcheck?token=${encodeURIComponent(token)}`),
+  history: (cursor = '', count = 24) =>
+    get<MineList>(`/api/mine/history?count=${count}&cursor=${encodeURIComponent(cursor)}`),
+  collect: () => get<MineList>('/api/mine/collect'),
+  reserve: () => get<MineList>('/api/mine/reserve'),
+  like: (cursor = '', count = 24) =>
+    get<MineList>(`/api/mine/like?count=${count}&cursor=${encodeURIComponent(cursor)}`),
+  follow: (cursor = '', count = 24) =>
+    get<MineList>(`/api/mine/shelf?count=${count}&cursor=${encodeURIComponent(cursor)}`),
 }

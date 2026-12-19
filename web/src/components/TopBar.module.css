@@ -125,3 +125,12 @@
 .login:hover {
   background: var(--bg-hover);
 }
+
+/* 已登录：胶囊内换成小头像 */
+.loginAvatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: 0 0 auto;
+}

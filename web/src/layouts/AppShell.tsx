@@ -1,5 +1,8 @@
 import { SideNav } from '../components/SideNav'
+import { useEffect } from 'react'
 import { TopBar } from '../components/TopBar'
+import { LoginSheet } from '../components/LoginSheet'
+import { useAccount } from '../app/accountStore'
 import { FakeTrafficLights } from '../components/FakeTrafficLights'
 import { KeepAlive } from '../app/KeepAlive'
 import type { Route } from '../app/router'
@@ -49,10 +52,16 @@ function renderGroup(group: string) {
 }
 
 export function AppShell({ route }: { route: Route }) {
+  const refreshAccount = useAccount((s) => s.refresh)
+  useEffect(() => {
+    void refreshAccount()
+  }, [refreshAccount])
+
   return (
     <div className={css.shell}>
       {/* 仅浏览器预览：补一组假红绿灯，方便对比顶栏对齐 */}
       <FakeTrafficLights />
+      <LoginSheet />
       <TopBar />
       <div className={css.body}>
         <main className={css.viewport}>
