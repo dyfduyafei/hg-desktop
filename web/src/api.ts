@@ -351,6 +351,19 @@ export type MineList = {
   reason?: string
 }
 
+/** 一类数据在同步快照里的状态 */
+export type SyncKindStat = { total?: number; at?: number; ok?: boolean; error?: string }
+
+/** /api/sync/state：每类条数、上次拉取时间、待推队列 */
+export type SyncState = {
+  logged_in?: boolean
+  last_pull?: number
+  last_push?: number
+  pending?: number
+  pending_local?: number
+  kinds?: Record<string, SyncKindStat>
+}
+
 export const accountApi = {
   state: () => get<AccountState>('/api/account'),
   profile: () => get<MineProfile>('/api/mine/profile'),
@@ -379,6 +392,10 @@ export const accountApi = {
     get<MineList>(
       `/api/mine/reserve?online=${online ? 1 : 0}&cursor=${encodeURIComponent(cursor)}`,
     ),
+  /** 同步快照（切到我的页/看同步状态用） */
+  syncState: () => get<SyncState>('/api/sync/state'),
+  /** 立即拉一次云端：收藏、预约、历史、点赞 */
+  syncRefresh: () => send<SyncState>('/api/sync/refresh', 'POST', {}),
   /** 批量问分类（真人剧 / 漫剧 / AI剧）：上游不直接给，靠详情里的表头推断 */
   mineKinds: (ids: string[]) =>
     get<{ kinds: Record<string, string> }>(

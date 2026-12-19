@@ -5,7 +5,7 @@ import { MINE_TABS } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
-import { accountApi, img, type MineItem, type MineList } from '../api'
+import { accountApi, img, type MineItem, type MineList, type SyncState } from '../api'
 import { reservedAll } from '../app/reserveStore'
 import css from './pages.module.css'
 
@@ -103,6 +103,10 @@ export function MinePage() {
   const [sub, setSub] = useState<ReserveSub>('online')
   /** 自动落组只做一次：用户自己点「已上线」时不许再把他弹回去 */
   const autoSubbed = useRef(false)
+  /** 账号同步：上次拉取时间 / 待推队列 / 每类条数 */
+  const [sync, setSync] = useState<SyncState | null>(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [toast, setToast] = useState('')
   /** 预约两组的总数，上游在首屏给的 */
   const [resvTotal, setResvTotal] = useState<{ online: number; offline: number }>({
     online: 0,
@@ -170,6 +174,55 @@ export function MinePage() {
     [],
   )
 
+  // 同步快照：登录后每次进我的页（含手动刷新）读一次，不主动拉云端，省流量
+  useEffect(() => {
+    if (!loggedIn) {
+      setSync(null)
+      return
+    }
+    let alive = true
+    void accountApi
+      .syncState()
+      .then((st) => {
+        if (alive) setSync(st)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [loggedIn, nonce])
+
+  // 手动同步：先拉云端，再把当前这一栏重新取一遍（列表才是云端的）
+  const doSync = useCallback(async () => {
+    if (syncBusy) return
+    setSyncBusy(true)
+    try {
+      const st = await accountApi.syncRefresh()
+      setSync(st)
+      await load(tab, '', true, sub)
+      setToast('已和红果云端同步')
+    } catch {
+      setToast('同步失败，稍后再试')
+    } finally {
+      setSyncBusy(false)
+      window.setTimeout(() => setToast(''), 2200)
+    }
+  }, [syncBusy, tab, sub, load])
+
+  /** 上次同步：刚刚 / N 分钟前 / N 小时前 / N 天前 */
+  const syncAgo = (() => {
+    if (!sync) return '读取中'
+    if (!sync.logged_in) return '未登录'
+    if (!sync.last_pull) return '还没同步过'
+    const sec = Math.max(0, Date.now() / 1000 - sync.last_pull)
+    if (sec < 60) return '刚刚'
+    if (sec < 3600) return `${Math.round(sec / 60)} 分钟前`
+    if (sec < 86400) return `${Math.round(sec / 3600)} 小时前`
+    return `${Math.round(sec / 86400)} 天前`
+  })()
+
+  const syncPending = (sync?.pending ?? 0) + (sync?.pending_local ?? 0)
+
   // 切 tab / 切预约分组 / 重新点导航 / 登录态变化都要重拉
   useEffect(() => {
     setItems([])
@@ -228,7 +281,41 @@ export function MinePage() {
               </span>
             )}
             <div className={css.profileText}>
-              <div className={css.name}>{loggedIn ? name : '未登录'}</div>
+              <div className={css.nameRow}>
+                <div className={css.name}>{loggedIn ? name : '未登录'}</div>
+                {loggedIn && (
+                  <div className={css.syncInline}>
+                    <button
+                      className={css.syncBtn}
+                      onClick={() => void doSync()}
+                      disabled={syncBusy}
+                      title="从红果云端拉取收藏、预约、历史、点赞；本机的新改动会排队推回云端"
+                    >
+                      {syncBusy ? '同步中…' : '同步'}
+                    </button>
+                    <em className={css.syncAgo}>{syncBusy ? '正在连接云端…' : syncAgo}</em>
+                    {!syncBusy && sync?.logged_in && (
+                      <em className={syncPending ? css.syncPend : `${css.syncPend} ${css.syncOk}`}>
+                        {syncPending ? (
+                          <>
+                            {sync.pending ? `待推 ${sync.pending}` : ''}
+                            {sync.pending && sync.pending_local ? ' · ' : ''}
+                            {sync.pending_local ? `仅本机 ${sync.pending_local}` : ''}
+                          </>
+                        ) : (
+                          <>
+                            云端已同步
+                            <span className={css.syncKinds}>
+                              收藏 {sync.kinds?.collect?.total ?? 0} · 预约{' '}
+                              {sync.kinds?.reserve?.total ?? 0} · 历史 {sync.kinds?.history?.total ?? 0}
+                            </span>
+                          </>
+                        )}
+                      </em>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className={css.profileSub}>
                 {loggedIn
                   ? profile?.signature || (profile?.red_id ? `红果号 ${profile.red_id}` : '已同步本机')
@@ -259,6 +346,7 @@ export function MinePage() {
             ))}
           </div>
         </div>
+        {toast && <div className={css.toast}>{toast}</div>}
 
         <div className={css.mineBody}>
           {tab === 'reserve' && FETCHERS.reserve && (

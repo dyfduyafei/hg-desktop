@@ -81,9 +81,90 @@
   color: var(--text-2);
   background: var(--bg-sunken);
 }
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .name {
   font-size: 19px;
   font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 账号同步：名字右边一颗胶囊 + 上次同步时间 + 状态（旧工程 mineSyncInline） */
+.syncInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.syncBtn {
+  flex: none;
+  height: 25px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--accent);
+  background: rgba(240, 50, 77, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(240, 50, 77, 0.26);
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.syncBtn:hover:not(:disabled) {
+  color: #fff;
+  background: var(--accent);
+}
+.syncBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.syncAgo {
+  flex: none;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.syncPend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.syncOk {
+  color: #17a673;
+}
+.syncKinds {
+  color: var(--text-3);
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 同步结果的小提示，底部浮一下就走 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 46px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 9px 16px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
 }
 .profileSub {
   margin-top: 3px;
