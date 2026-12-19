@@ -6,6 +6,7 @@ import { navigate, useRoute } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
 import { accountApi, img, type MineItem, type MineList } from '../api'
+import { reservedAll } from '../app/reserveStore'
 import css from './pages.module.css'
 
 /** 二级筛选：只有预约分「已上线 / 待上线」，两组是上游分开的接口 */
@@ -63,6 +64,17 @@ function epProgress(it: MineItem): number | undefined {
   return Math.min(1, n / c)
 }
 
+/** 本机预约只存了「预计12月22日上线」这种文案，拆回时间戳给列表用 */
+function noteToTs(note?: string): number | undefined {
+  const m = note?.match(/(\d{1,2})月(\d{1,2})日/)
+  if (!m) return undefined
+  const now = new Date()
+  const dt = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]))
+  // 已经过了的日子算明年（预约的都是未来档期）
+  if (dt.getTime() < now.getTime() - 86400000) dt.setFullYear(now.getFullYear() + 1)
+  return Math.floor(dt.getTime() / 1000)
+}
+
 /** 上游给的档期有一半已经过期，还写「预计」会显得假，过期的直接标待定 */
 function publishText(ts?: number): string {
   if (!ts) return '即将上线'
@@ -118,7 +130,23 @@ export function MinePage() {
       setLoading(true)
       try {
         const page = await fetcher(next, group)
-        const list = page.items ?? []
+        let list = page.items ?? []
+        // 待上线第一页：把本机预约的剧补在最前面（上游还没有这条，只能本地兜底）
+        if (key === 'reserve' && group === 'offline' && replace) {
+          const seen = new Set(list.map((it) => it.series_id))
+          const local = Object.entries(reservedAll())
+            .filter(([id]) => !seen.has(id))
+            .sort((a, b) => b[1].at - a[1].at)
+            .map(([id, it]) => ({
+              series_id: id,
+              title: it.title,
+              cover: it.cover,
+              sub: it.note || '已预约',
+              publish_at: noteToTs(it.note),
+              online: false,
+            }))
+          list = [...local, ...list]
+        }
         setItems((prev) => (replace ? list : [...prev, ...list]))
         setCursor(page.cursor ?? '')
         setHasMore(Boolean(page.has_more) && Boolean(page.cursor))

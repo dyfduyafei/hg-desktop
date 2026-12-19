@@ -82,6 +82,10 @@ export type ListItem = {
   online?: boolean
   /** 上新日历带的上架时间 */
   publish_at?: string
+  /** 上新日历的档期文案（「预计12月25日上线」） */
+  note?: string
+  /** 上游标记当前账号是否已经预约过 */
+  subscribed?: boolean
   rating?: string
   content_type?: number
   status?: number

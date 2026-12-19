@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
+import { toggleReserve, useReserved } from '../app/reserveStore'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type ListItem } from '../api'
@@ -58,6 +59,8 @@ function subtitleOf(it: ListItem) {
 
 export function NewPage() {
   const refreshNonce = useRefreshNonce('new')
+  // 预约记在本机：任何一张卡切换后，整页按钮一起变
+  const reserved = useReserved()
   const [tab, setTab] = useState<TabKey>('pick')
   const [error, setError] = useState('')
 
@@ -270,7 +273,23 @@ export function NewPage() {
                   key={`${sid ?? it.title}-${i}`}
                   title={it.title}
                   subtitle={subtitleOf(it)}
-                  foot={it.online === false ? undefined : heatOf(it) || undefined}
+                  foot={heatOf(it) || undefined}
+                  action={
+                    // 只有还没上线的剧能预约（旧工程：rich 卡里 online === false 才出按钮）
+                    it.online === false && sid
+                      ? {
+                          label: reserved[sid] ? '已预约' : '立即预约',
+                          active: !!reserved[sid],
+                          note: it.note || '点击预约，上线提醒你',
+                          onClick: () =>
+                            toggleReserve(sid, {
+                              title: it.title,
+                              cover: it.cover_url,
+                              note: it.note,
+                            }),
+                        }
+                      : undefined
+                  }
                   badge={it.online === false ? '预告' : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.text}
                   badgeKind={it.online === false ? undefined : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.kind}
                   cover={img(it.cover_url)}

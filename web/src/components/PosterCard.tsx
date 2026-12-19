@@ -21,6 +21,11 @@ export interface PosterCardProps {
   cover?: string
   /** 点卡片进详情页 */
   onClick?: () => void
+  /**
+   * 卡片底部的操作按钮（新剧的「立即预约 / 已预约」）。
+   * active 只是换配色，点击永远回调，由调用方决定是预约还是取消。
+   */
+  action?: { label: string; active?: boolean; note?: string; onClick: () => void }
 }
 
 /**
@@ -38,6 +43,7 @@ export function PosterCard({
   hue = 350,
   cover,
   onClick,
+  action,
 }: PosterCardProps) {
   return (
     <div
@@ -122,6 +128,19 @@ export function PosterCard({
             {subtitle && <span className={css.subText}>{subtitle}</span>}
             {subRight && <span className={css.when}>{subRight}</span>}
           </p>
+        )}
+        {action && (
+          <button
+            className={action.active ? `${css.reserve} ${css.reserveOn}` : css.reserve}
+            onClick={(e) => {
+              // 卡片本身是进详情，这里必须拦住
+              e.stopPropagation()
+              action.onClick()
+            }}
+          >
+            <b>{action.label}</b>
+            {action.note && <i>{action.note}</i>}
+          </button>
         )}
       </div>
     </div>
