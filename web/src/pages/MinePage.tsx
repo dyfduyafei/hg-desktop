@@ -23,6 +23,19 @@ const EMPTY_TEXT: Record<string, string> = {
   follow: '还没有追剧记录',
 }
 
+/** 预约项的上线日：「12月25日」，不显示年份 */
+function dayText(ts: number): string {
+  const d = new Date(ts * 1000)
+  return `${d.getMonth() + 1}月${d.getDate()}日`
+}
+
+/** 上游给的档期有一半已经过期，还写「预计」会显得假，过期的直接标待定 */
+function publishText(ts?: number): string {
+  if (!ts) return '即将上线'
+  const d = dayText(ts)
+  return ts * 1000 >= Date.now() ? `${d}上线` : `原定 ${d}，待定`
+}
+
 /** 我的页：账号区 + 吸顶 tab + 网格。整个分组常驻，切 tab 不重建。 */
 export function MinePage() {
   const route = useRoute()
@@ -182,7 +195,7 @@ export function MinePage() {
                 <PosterCard
                   key={`${it.series_id ?? it.title}-${i}`}
                   title={it.title}
-                  subtitle={it.sub}
+                  subtitle={tab === 'reserve' ? publishText(it.publish_at) : it.sub}
                   badge={kindBadge(it)?.text}
                   badgeKind={kindBadge(it)?.ai ? 'kindAi' : 'kind'}
                   cover={img(it.cover)}

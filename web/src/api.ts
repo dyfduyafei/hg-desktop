@@ -323,6 +323,12 @@ export type MineItem = {
   episode_cnt?: number
   /** 分类：real / cartoon / ai / unknown（历史只给 ai 标记，其余靠 /api/mine/kinds 回查） */
   kind?: string
+  /** 预约项才有：料定档期（unix 秒）、期待数文案、是否已上线 */
+  publish_at?: number
+  rec_text?: string
+  online?: boolean
+  category?: string
+  categories?: string[]
 }
 
 export type MineList = {
