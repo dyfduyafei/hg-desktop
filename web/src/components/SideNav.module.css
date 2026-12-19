@@ -13,7 +13,8 @@
   position: absolute;
   left: 8px;
   top: 8px;
-  bottom: 8px;
+  /* 高度自适应内容，不撑满；超高时在 max-height 内滚动 */
+  max-height: calc(100% - 16px);
   width: var(--drawer-w);
   display: flex;
   flex-direction: column;
@@ -84,7 +85,8 @@
 
 /* —— 分组导航 —— */
 .groups {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -135,6 +137,7 @@
 
 .footer {
   flex: 0 0 auto;
-  padding-top: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
