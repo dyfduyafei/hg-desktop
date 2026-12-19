@@ -186,7 +186,8 @@ export function FindPage() {
                 <PosterCard
                   key={`${sid ?? it.title}-${i}`}
                   title={it.title}
-                  subtitle={it.episode_count ? `全${it.episode_count}集` : it.categories?.[0]}
+                  // 剧名下面只挂题材标签，不报集数（跟新剧页一致）
+                  subtitle={(it.categories ?? []).filter(Boolean).slice(0, 2).join(' · ')}
                   badge={pickBadge(it, { hotAt: 20_000_000 })?.text}
                   badgeKind={pickBadge(it, { hotAt: 20_000_000 })?.kind}
                   cover={img(it.cover_url)}
