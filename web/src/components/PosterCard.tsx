@@ -4,8 +4,11 @@ export interface PosterCardProps {
   title: string
   subtitle?: string
   badge?: string
-  /** 角标配色：首发=紫红 / 爆剧=橙红 / 新剧=青绿（跟旧工程一套） */
-  badgeKind?: 'first' | 'hot' | 'fresh'
+  /**
+   * 角标配色：first=金（红果首发）/ hot=橙红（爆剧）/ fresh=青绿（新剧）
+   * / kind=黑玻璃小标签（我的页的「真人剧 / AI剧」）
+   */
+  badgeKind?: 'first' | 'hot' | 'fresh' | 'kind'
   /** 占位封面的色相（没有封面图时用渐变顶着） */
   hue?: number
   /** 真实封面地址（走内核 /api/img 代理后已经是可直连的 URL） */

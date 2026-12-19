@@ -40,6 +40,8 @@ export function MinePage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState('')
+  /** series_id → real / cartoon / ai / unknown（上游不给，得按 id 回查） */
+  const [kindOf, setKindOf] = useState<Record<string, string>>({})
 
   /** 退出登录后把列表清空，回到未登录的空白态 */
   const clearList = () => {
@@ -81,6 +83,39 @@ export function MinePage() {
     setHasMore(false)
     void load(tab, '', true)
   }, [tab, nonce, load])
+
+  // 分类标签：历史里只带 ai 标记，其余的按 id 批量问一次，结果留在本地不重复问
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(
+        items
+          .filter((it) => it.series_id && it.kind !== 'ai' && !kindOf[it.series_id!])
+          .map((it) => it.series_id as string),
+      ),
+    ).slice(0, 120)
+    if (!ids.length) return
+    let alive = true
+    void accountApi
+      .mineKinds(ids)
+      .then((r) => {
+        if (alive) setKindOf((prev) => ({ ...prev, ...(r.kinds ?? {}) }))
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+    // kindOf 只做去重判断，不进依赖，免得自己触发自己
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items])
+
+  /** 红果 App 只有「真人剧 / AI剧」两档：AI 短剧和 AI 漫剧都算 AI剧 */
+  const kindBadge = (it: MineItem): { text: string } | undefined => {
+    if (tab !== 'history' && tab !== 'fav') return undefined
+    const k = it.kind || (it.series_id ? kindOf[it.series_id] : '') || ''
+    if (k === 'real') return { text: '真人剧' }
+    if (k) return { text: 'AI剧' }
+    return undefined
+  }
 
   const name = profile?.nickname || profile?.red_id || '红果用户'
   const avatar = img(profile?.avatar)
@@ -148,6 +183,8 @@ export function MinePage() {
                   key={`${it.series_id ?? it.title}-${i}`}
                   title={it.title}
                   subtitle={it.sub}
+                  badge={kindBadge(it)?.text}
+                  badgeKind="kind"
                   cover={img(it.cover)}
                   hue={(i * 47 + 200) % 360}
                   onClick={() => {

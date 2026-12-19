@@ -321,6 +321,8 @@ export type MineItem = {
   sub?: string
   episode?: number
   episode_cnt?: number
+  /** 分类：real / cartoon / ai / unknown（历史只给 ai 标记，其余靠 /api/mine/kinds 回查） */
+  kind?: string
 }
 
 export type MineList = {
@@ -356,6 +358,11 @@ export const accountApi = {
     get<MineList>(`/api/mine/history?count=${count}&cursor=${encodeURIComponent(cursor)}`),
   collect: () => get<MineList>('/api/mine/collect'),
   reserve: () => get<MineList>('/api/mine/reserve'),
+  /** 批量问分类（真人剧 / 漫剧 / AI剧）：上游不直接给，靠详情里的表头推断 */
+  mineKinds: (ids: string[]) =>
+    get<{ kinds: Record<string, string> }>(
+      `/api/mine/kinds?ids=${encodeURIComponent(ids.join(','))}`,
+    ),
   like: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/like?count=${count}&cursor=${encodeURIComponent(cursor)}`),
   follow: (cursor = '', count = 24) =>
