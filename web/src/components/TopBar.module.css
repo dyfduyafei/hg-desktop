@@ -1,36 +1,37 @@
-/* 顶部悬浮搜索行：透明容器，胶囊自身带材质与阴影；高度跟随搜索 34 */
+/* 顶部整条横幅：横跨窗口，本身是窗口拖拽区；搜索/按钮为 no-drag。
+   高度 48，搜索 32 垂直居中 -> 中心 y=24，与红绿灯中心线一致。 */
 .topbar {
-  flex: 0 0 auto;
+  flex: 0 0 var(--topbar-h);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 2px;
-  background: transparent;
+  padding: 0 18px 0 var(--traffic-safe-x);
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--line);
 }
 
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .search {
-  width: 280px;
-  max-width: 42vw;
+  width: 300px;
+  max-width: 44vw;
   height: var(--search-h);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 14px;
+  padding: 0 13px;
   border-radius: calc(var(--search-h) / 2);
-  background: var(--bg-elevated);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-pill);
+  background: var(--bg-sunken);
   color: var(--text-3);
-  transition: box-shadow 0.15s, border-color 0.15s;
+  transition: background 0.15s, box-shadow 0.15s;
 }
 .search:focus-within {
-  border-color: var(--line-strong);
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 1.5px var(--line-strong);
 }
 
 .search input {
@@ -54,11 +55,9 @@
   display: grid;
   place-items: center;
   color: var(--text-2);
-  background: var(--bg-elevated);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-pill);
   transition: background 0.15s, color 0.15s;
 }
 .iconBtn:hover {
+  background: var(--bg-hover);
   color: var(--text);
 }

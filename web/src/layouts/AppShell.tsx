@@ -43,19 +43,20 @@ function renderGroup(group: string) {
     case 'settings':
       return <SettingsPage />
     default:
-      return <CatalogPage group="home" title="HG Desktop" desc="从左侧选择一个页面" />
+      return <CatalogPage group="home" title="HG Desktop" desc="从左侧边缘唤出导航" />
   }
 }
 
 export function AppShell({ route }: { route: Route }) {
   return (
     <div className={css.shell}>
-      <SideNav />
-      <div className={css.col}>
-        <TopBar />
+      <TopBar />
+      <div className={css.body}>
         <main className={css.viewport}>
           <KeepAlive group={route.group} renderGroup={renderGroup} />
         </main>
+        {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出 */}
+        <SideNav />
       </div>
     </div>
   )

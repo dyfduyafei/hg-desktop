@@ -5,10 +5,11 @@
    ============================================================ */
 :root {
   /* —— 窗口 chrome —— */
-  --nav-w: 196px;              /* 宽侧栏：图标 + 文字横排 */
-  --chrome-h: 40px;            /* 红绿灯安全带（按钮圆心约 25，底约 33） */
-  --topbar-h: 56px;
-  --search-h: 34px;
+  --topbar-h: 48px;            /* 整条顶栏；红绿灯圆心约 24，正好垂直居中 */
+  --traffic-safe-x: 84px;     /* 红绿灯右侧安全宽度 */
+  --drawer-w: 212px;          /* 悬浮导航抽屉宽度 */
+  --drawer-edge: 10px;        /* 左缘唤起热区宽度 */
+  --search-h: 32px;
   --content-pad-x: 28px;
 
   /* —— 圆角 / 阴影 —— */
@@ -22,9 +23,10 @@
   --shadow-pill: 0 6px 20px rgba(20, 22, 40, 0.10), 0 1px 2px rgba(20, 22, 40, 0.06);
 
   /* —— 浅色主题（默认） —— */
-  --window-bg: #e8e9ee;      /* 窗口底色：托住悬浮卡片 */
-  --bg: #ffffff;              /* 内容区 */
-  --nav-bg: #f7f7f9;          /* 侧栏：比内容略灰，形成层次 */
+  --window-bg: #ffffff;      /* 窗口铺满，不露外围底色 */
+  --bg: #ffffff;              /* 下方大白内容区 */
+  --chrome-bg: #f6f6f8;       /* 顶部横幅 */
+  --nav-bg: #fbfbfc;          /* 悬浮导航抽屉 */
   --bg-elevated: #ffffff;     /* 卡片 / 浮层 */
   --bg-sunken: #ececf0;       /* 搜索框、中性填充 */
   --bg-hover: rgba(0, 0, 0, 0.05);
@@ -43,9 +45,10 @@
 }
 
 :root[data-theme='dark'] {
-  --window-bg: #08080a;
+  --window-bg: #141416;
   --bg: #141416;
-  --nav-bg: #1c1c20;
+  --chrome-bg: #1b1b1f;
+  --nav-bg: #202025;
   --bg-elevated: #232328;
   --bg-sunken: #2b2b31;
   --bg-hover: rgba(255, 255, 255, 0.07);
