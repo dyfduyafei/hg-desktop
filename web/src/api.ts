@@ -155,6 +155,7 @@ export const accountApi = {
       logged_in?: boolean
       token?: string
       qr?: string
+      description?: string
     } & Partial<AccountState>>(`/api/login/qrcheck?token=${encodeURIComponent(token)}`),
   history: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/history?count=${count}&cursor=${encodeURIComponent(cursor)}`),

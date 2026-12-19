@@ -57,34 +57,46 @@
   overflow: hidden;
 }
 
-.qr {
+/* 二维码本身：点击即换一张 */
+.qrBtn {
+  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
+  cursor: pointer;
+  background: #fff;
+}
+
+.qrCanvas {
   display: block;
-  border-radius: 0;
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-drag: none;
+  width: 100%;
+  height: 100%;
 }
 
-.qrEmpty {
-  color: var(--text-3);
-}
-
-.qrBox[data-phase='loading'] .qr,
-.qrBox[data-phase='dead'] .qr,
-.qrBox[data-phase='error'] .qr {
-  opacity: 0.18;
-  filter: grayscale(1);
-}
-
-.refresh {
+/* 非「等待扫码」状态盖一层提示：已扫、已过期、取码中 */
+.qrMask {
   position: absolute;
-  inset: auto 0 0;
-  height: 34px;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 22px;
+  text-align: center;
   font-size: 12px;
+  line-height: 1.5;
   color: #fff;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(17, 17, 17, 0.68);
+  backdrop-filter: blur(1px);
+}
+
+.qrPlaceholder {
+  width: 100%;
+  height: 100%;
+  font-size: 12px;
+  color: var(--text-3);
+  background: var(--bg-sunken);
+}
+.qrPlaceholder:disabled {
+  cursor: default;
 }
 
 .hint {
@@ -98,6 +110,33 @@
   margin-top: 6px;
   text-align: center;
   font-size: 11px;
+  color: var(--text-3);
+}
+
+/* 底部：刷新二维码 / 取消 */
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.action {
+  flex: 1;
+  height: 32px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.action:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.tip {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 11.5px;
   color: var(--text-3);
 }
 

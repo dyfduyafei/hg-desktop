@@ -1,23 +1,93 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountApi } from '../api'
 import { useAccount } from '../app/accountStore'
-import { Icon } from './Icon'
 import css from './LoginSheet.module.css'
 
 type Phase = 'loading' | 'wait' | 'scan' | 'confirm' | 'dead' | 'error'
 
 const HINT: Record<Phase, string> = {
   loading: '正在取二维码…',
-  wait: '打开红果 / 抖音 App，扫码登录',
-  scan: '扫到了，请在手机上确认',
-  confirm: '正在登录…',
-  dead: '二维码过期了，点一下换新的',
-  error: '二维码没拿到，稍后再试',
+  wait: '打开红果 / 抖音 App，用「扫一扫」扫这张码',
+  scan: '已扫描，请在手机上确认登录',
+  confirm: '登录成功',
+  dead: '二维码已过期，点一下换新的',
+  error: '二维码没取到，点一下重试',
 }
 
 /**
- * 登录弹窗：扫码为主（上游手机号验证码接口长期不稳，先不摆出来）。
- * 二维码是内核返回的 data:image/png，直接当图片渲染；每 2 秒问一次扫码状态。
+ * 二维码画到 canvas 上：自动裁掉图片自带的大片白边，只留一点安静区，
+ * 再按设备像素比放大绘制、关掉插值，手机上更好扫。
+ */
+function QRCanvas({ src, size = 208 }: { src: string; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    if (!ref.current || !src) return
+    const im = new Image()
+    im.crossOrigin = 'anonymous'
+    im.onload = () => {
+      const cv = ref.current
+      if (!cv) return
+      const w = im.naturalWidth
+      const h = im.naturalHeight
+      let box = { x: 0, y: 0, w, h }
+      try {
+        const probe = document.createElement('canvas')
+        probe.width = w
+        probe.height = h
+        const pg = probe.getContext('2d', { willReadFrequently: true })!
+        pg.drawImage(im, 0, 0)
+        const d = pg.getImageData(0, 0, w, h).data
+        let minX = w
+        let minY = h
+        let maxX = -1
+        let maxY = -1
+        for (let y = 0; y < h; y += 1) {
+          for (let x = 0; x < w; x += 1) {
+            const i = (y * w + x) * 4
+            if (d[i + 3] > 16 && (d[i] + d[i + 1] + d[i + 2]) / 3 < 200) {
+              if (x < minX) minX = x
+              if (y < minY) minY = y
+              if (x > maxX) maxX = x
+              if (y > maxY) maxY = y
+            }
+          }
+        }
+        if (maxX > minX && maxY > minY) {
+          const pad = Math.max(1, Math.round(Math.max(maxX - minX, maxY - minY) * 0.02))
+          box = {
+            x: Math.max(0, minX - pad),
+            y: Math.max(0, minY - pad),
+            w: Math.min(w, maxX - minX + pad * 2),
+            h: Math.min(h, maxY - minY + pad * 2),
+          }
+        }
+      } catch {
+        /* 取不到像素就按原图整张画 */
+      }
+      const dpr = Math.min(3, window.devicePixelRatio || 1)
+      const px = Math.round(size * dpr)
+      cv.width = px
+      cv.height = px
+      cv.style.width = `${size}px`
+      cv.style.height = `${size}px`
+      const ctx = cv.getContext('2d')!
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, px, px)
+      const side = Math.max(box.w, box.h)
+      const sx = box.x + box.w / 2 - side / 2
+      const sy = box.y + box.h / 2 - side / 2
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(im, sx, sy, side, side, 0, 0, px, px)
+    }
+    im.src = src
+  }, [src, size])
+  return <canvas ref={ref} className={css.qrCanvas} />
+}
+
+/**
+ * 登录弹窗：扫码登录，逻辑沿用旧工程 login.tsx。
+ * 点二维码即可换一张；上游说换码时直接用后端给的新码；判过期前先核对一次账号态，
+ * 免得手机上已经确认成功却被过期状态挡回去。
  */
 export function LoginSheet() {
   const open = useAccount((s) => s.loginOpen)
@@ -26,69 +96,133 @@ export function LoginSheet() {
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [qr, setQr] = useState('')
-  const [token, setToken] = useState('')
-  const timer = useRef<number | null>(null)
+  const [tip, setTip] = useState('')
+  const [needCore, setNeedCore] = useState(false)
+
+  const pollRef = useRef<number | null>(null)
+  const tokenRef = useRef('')
+
+  const stopPoll = () => {
+    if (pollRef.current) {
+      window.clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }
+
+  /** 上游状态回传有时滞后（甚至先回 expired），用账号态兜底判断 */
+  const checkLogged = async () => {
+    try {
+      const a = await accountApi.state()
+      return Boolean(a?.logged_in)
+    } catch {
+      return false
+    }
+  }
+
+  const finish = useCallback(async () => {
+    stopPoll()
+    setPhase('confirm')
+    await refresh()
+    await new Promise((r) => window.setTimeout(r, 600))
+    closeLogin()
+  }, [refresh, closeLogin])
 
   const loadQR = useCallback(async () => {
+    stopPoll()
     setPhase('loading')
+    setTip('')
+    setNeedCore(false)
+    tokenRef.current = ''
     try {
       const r = await accountApi.qrCode()
       if (!r.ok || !r.qr || !r.token) {
         setPhase('error')
+        setTip(r.description || '二维码没取到，点刷新重试')
         return
       }
       setQr(r.qr)
-      setToken(r.token)
+      tokenRef.current = r.token
       setPhase('wait')
-    } catch {
+
+      pollRef.current = window.setInterval(async () => {
+        const t = tokenRef.current
+        if (!t) return
+        try {
+          const s = await accountApi.qrCheck(t)
+          if (s.ok && s.logged_in) {
+            await finish()
+            return
+          }
+          if (s.description) setTip(s.description)
+          const st = String(s.status ?? '').toLowerCase()
+          if (st === 'wait' || st === 'new' || st === '1') setPhase('wait')
+          else if (st === 'scan' || st === 'scanned' || st === '2') setPhase('scan')
+          else if (st === 'success' || st === 'confirm' || st === '3') {
+            await finish()
+            return
+          } else if (st === 'refresh' || st === '4') {
+            // 上游要求换码：直接用后端刚取到的新码，不重载
+            if (s.qr && s.token) {
+              setQr(s.qr)
+              tokenRef.current = s.token
+              setPhase('wait')
+              setTip('二维码已自动刷新')
+            } else {
+              void loadQR()
+            }
+          } else if (st === 'expired' || st === '5') {
+            // 手机可能已经确认成功，只是状态回传慢了：先核对账号，再给 8 次兜底机会
+            if (await checkLogged()) {
+              await finish()
+              return
+            }
+            stopPoll()
+            setPhase('dead')
+            const cur = tokenRef.current
+            for (let i = 0; i < 8; i += 1) {
+              await new Promise((r) => window.setTimeout(r, 2500))
+              if (tokenRef.current !== cur) return
+              if (await checkLogged()) {
+                await finish()
+                return
+              }
+            }
+          } else if (st === 'cancel' || st === 'cancelled' || st === 'canceled' || st === '6') {
+            stopPoll()
+            setPhase('dead')
+            setTip('手机上取消了登录')
+          }
+        } catch {
+          /* 单次轮询失败忽略，下一轮继续 */
+        }
+      }, 2000)
+    } catch (err) {
       setPhase('error')
-    }
-  }, [])
-
-  // 打开时取码
-  useEffect(() => {
-    if (!open) return
-    void loadQR()
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current)
-      timer.current = null
-    }
-  }, [open, loadQR])
-
-  // 轮询扫码状态
-  useEffect(() => {
-    if (!open || !token || phase === 'confirm' || phase === 'dead' || phase === 'error') return
-    let alive = true
-    const tick = async () => {
-      try {
-        const r = await accountApi.qrCheck(token)
-        if (!alive) return
-        if (r.logged_in) {
-          setPhase('confirm')
-          await refresh()
-          closeLogin()
-          return
-        }
-        if (r.status === '2' || r.status === 'scan') setPhase('scan')
-        else if (r.status === '3' || r.status === 'confirm') setPhase('confirm')
-        else if (r.status === '4' || r.status === 'expired' || r.status === 'dead') {
-          setPhase('dead')
-          return
-        } else if (r.qr && r.token) {
-          setQr(r.qr)
-          setToken(r.token)
-        }
-      } catch {
-        /* 网络抖一下继续轮询 */
+      const msg = String(err)
+      // 取码失败多数不是上游拒绝，而是本地内核没起来
+      if (/fetch|network|load failed|\b5\d\d\b/i.test(msg)) {
+        setNeedCore(true)
+        setTip('连不上本地内核，先把内核跑起来再刷新')
+      } else {
+        setTip(msg)
       }
-      if (alive) timer.current = window.setTimeout(tick, 2000)
     }
-    void tick()
-    return () => {
-      alive = false
-      if (timer.current) window.clearTimeout(timer.current)
+  }, [finish])
+
+  // 打开就取码；关闭时清干净
+  useEffect(() => {
+    if (!open) {
+      stopPoll()
+      tokenRef.current = ''
+      setQr('')
+      setTip('')
+      setPhase('loading')
+      setNeedCore(false)
+      return
     }
-  }, [open, token, phase, refresh, closeLogin])
+    void loadQR()
+    return () => stopPoll()
+  }, [open, loadQR])
 
   // Esc 关闭
   useEffect(() => {
@@ -101,6 +235,8 @@ export function LoginSheet() {
   }, [open, closeLogin])
 
   if (!open) return null
+
+  const masked = phase !== 'wait'
 
   return (
     <div className={css.mask} onMouseDown={closeLogin}>
@@ -115,22 +251,30 @@ export function LoginSheet() {
         </div>
 
         <div className={css.qrBox} data-phase={phase}>
-          {qr && phase !== 'error' ? (
-            <img className={css.qr} src={qr} alt="登录二维码" draggable={false} />
+          {qr ? (
+            <button className={css.qrBtn} onClick={() => void loadQR()} title="点击刷新二维码">
+              <QRCanvas src={qr} />
+              {masked && <span className={css.qrMask}>{HINT[phase]}</span>}
+            </button>
           ) : (
-            <div className={css.qrEmpty}>
-              <Icon name="user" size={30} />
-            </div>
-          )}
-          {(phase === 'dead' || phase === 'error') && qr && (
-            <button className={css.refresh} onClick={() => void loadQR()}>
-              点一下换一张
+            <button className={css.qrPlaceholder} onClick={() => void loadQR()} disabled={phase === 'loading'}>
+              {needCore ? '内核未启动，点这里重试' : phase === 'loading' ? '加载中…' : '取二维码失败，点这里重试'}
             </button>
           )}
         </div>
 
-        <p className={css.hint}>{HINT[phase]}</p>
-        <p className={css.foot}>扫码后历史、收藏、预约会直接同步到这本机</p>
+        <p className={css.hint}>{needCore ? '本地内核没连上' : HINT[phase]}</p>
+        <p className={css.foot}>扫码后历史、收藏、预约会直接同步到本机</p>
+
+        <div className={css.actions}>
+          <button className={css.action} onClick={() => void loadQR()}>
+            刷新二维码
+          </button>
+          <button className={css.action} onClick={closeLogin}>
+            取消
+          </button>
+        </div>
+        {tip && <p className={css.tip}>{tip}</p>}
       </div>
     </div>
   )
