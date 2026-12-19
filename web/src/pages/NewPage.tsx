@@ -39,9 +39,21 @@ function dayParts(d: string) {
   return { md, sub: WEEK[dt.getDay()] }
 }
 
+/** 热度：上游多数时候直接给「382万热度」，偶尔是纯数字 */
+function heatOf(it: ListItem): string {
+  if (typeof it.heat === 'string' && it.heat.trim()) return it.heat.trim()
+  if (typeof it.heat === 'number' && it.heat > 0) {
+    const n = it.heat
+    const v = n >= 1e4 ? `${(n / 1e4).toFixed(n >= 1e6 ? 0 : 1).replace(/\.0$/, '')}万` : String(n)
+    return `${v}热度`
+  }
+  return ''
+}
+
+/** 剧名下面只挂题材标签，不报集数（集数在详情页/选集里看） */
 function subtitleOf(it: ListItem) {
-  if (it.episode_count) return `全${it.episode_count}集`
-  return it.categories?.[0] ?? ''
+  const cats = (it.categories ?? []).filter(Boolean)
+  return cats.slice(0, 2).join(' · ')
 }
 
 export function NewPage() {
@@ -258,6 +270,7 @@ export function NewPage() {
                   key={`${sid ?? it.title}-${i}`}
                   title={it.title}
                   subtitle={subtitleOf(it)}
+                  foot={it.online === false ? undefined : heatOf(it) || undefined}
                   badge={it.online === false ? '预告' : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.text}
                   badgeKind={it.online === false ? undefined : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.kind}
                   cover={img(it.cover_url)}
