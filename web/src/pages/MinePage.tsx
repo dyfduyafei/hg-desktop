@@ -150,6 +150,9 @@ export function MinePage() {
                   subtitle={it.sub}
                   cover={img(it.cover)}
                   hue={(i * 47 + 200) % 360}
+                  onClick={() => {
+                    if (it.series_id) navigate(`/series/${it.series_id}`)
+                  }}
                 />
               ))}
             </div>

@@ -8,15 +8,28 @@ export interface PosterCardProps {
   hue?: number
   /** 真实封面地址（走内核 /api/img 代理后已经是可直连的 URL） */
   cover?: string
+  /** 点卡片进详情页 */
+  onClick?: () => void
 }
 
 /**
  * 剧集卡片：封面 + 下方剧名/信息是一个整体，但 hover 动效只作用于封面，
  * 文字不变色、不位移、不加白底（旧版被反复吐槽的点，在地基里一次做对）。
  */
-export function PosterCard({ title, subtitle, badge, hue = 350, cover }: PosterCardProps) {
+export function PosterCard({ title, subtitle, badge, hue = 350, cover, onClick }: PosterCardProps) {
   return (
-    <div className={css.card}>
+    <div
+      className={`${css.card} ${onClick ? css.clickable : ''}`}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (onClick && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onClick()
+        }
+      }}
+    >
       <div className={css.cover} style={{ ['--hue' as string]: hue }}>
         {cover ? (
           <img className={css.img} src={cover} alt="" loading="lazy" draggable={false} />

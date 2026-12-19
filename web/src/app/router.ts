@@ -24,6 +24,7 @@ function parseHash(): Route {
   let group = head || 'home'
   if (head === 'mine') group = 'mine' // 我的页内部 tab 不重建
   if (head === 'play') group = 'play' // 播放页不进 KeepAlive
+  if (head === 'series') group = 'series' // 详情页单实例，换剧靠 id 重拉
 
   return { path, segments, query: new URLSearchParams(qs || ''), group }
 }

@@ -88,6 +88,32 @@ export type Paged<T> = {
   has_more?: boolean
 }
 
+/** 详情页：剧集主体 */
+export type SeriesDetail = {
+  id: string
+  title: string
+  description?: string
+  cover_url?: string
+  episode_count?: number
+  right_text?: string
+  heat?: number
+  play_count?: number
+  follow_count?: number
+  cats?: string[]
+  cast?: string[]
+  cast_label?: string
+  subtitles?: string[]
+}
+
+export type Episode = {
+  id: string
+  series_id?: string
+  number: number
+  title?: string
+  cover_url?: string
+  digg_count?: number
+}
+
 export const api = {
   /** 刷剧：首页推荐流 */
   discover: (cursor = '') =>
@@ -101,6 +127,13 @@ export const api = {
   /** 新剧：按日期推 */
   newest: (cursor = '') =>
     get<Paged<ListItem>>(`/api/new?cursor=${encodeURIComponent(cursor)}`),
+  /** 详情页主体 */
+  series: (id: string) => get<SeriesDetail>(`/api/series/${encodeURIComponent(id)}`),
+  /** 分集列表（上游一次给全，这里只要 items） */
+  episodes: (id: string) =>
+    get<{ items: Episode[]; has_more?: boolean }>(`/api/series/${encodeURIComponent(id)}/episodes`),
+  /** 相关推荐 */
+  related: (id: string) => get<Paged<ListItem>>(`/api/series/${encodeURIComponent(id)}/related`),
 }
 
 export type AccountState = {
@@ -144,6 +177,9 @@ export const accountApi = {
   state: () => get<AccountState>('/api/account'),
   profile: () => get<MineProfile>('/api/mine/profile'),
   logout: () => send<AccountState>('/api/account', 'DELETE'),
+  /** 收藏/取消收藏：先落本地，后台再推官方 */
+  collectSet: (series: string, on: boolean, item?: Record<string, unknown>) =>
+    send<{ ok?: boolean }>('/api/sync/collect', 'POST', { series, on, item }),
   qrCode: () =>
     get<{ ok: boolean; token?: string; qr?: string; expire_at?: number; description?: string }>(
       '/api/login/qrcode',

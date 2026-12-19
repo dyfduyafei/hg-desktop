@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PosterCard } from '../components/PosterCard'
 import { useRefreshNonce } from '../app/navStore'
+import { navigate } from '../app/router'
 import { api, img, type ListItem, type Paged } from '../api'
 import css from './pages.module.css'
 
@@ -112,6 +113,10 @@ export function CatalogPage({ group, title, desc, chips }: CatalogPageProps) {
                 badge={it.labels?.[0]}
                 cover={img(it.cover_url)}
                 hue={(i * 31 + 340) % 360}
+                onClick={() => {
+                  const sid = it.series_id ?? it.id
+                  if (sid) navigate(`/series/${sid}`)
+                }}
               />
             ))}
           </div>

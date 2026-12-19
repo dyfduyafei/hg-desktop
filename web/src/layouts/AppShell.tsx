@@ -8,6 +8,7 @@ import { KeepAlive } from '../app/KeepAlive'
 import type { Route } from '../app/router'
 import { CatalogPage } from '../pages/CatalogPage'
 import { MinePage } from '../pages/MinePage'
+import { SeriesPage } from '../pages/SeriesPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import css from './AppShell.module.css'
 
@@ -42,6 +43,8 @@ function renderGroup(group: string) {
       )
     case 'downloads':
       return <CatalogPage group="downloads" title="下载" desc="已下载与进行中的任务" />
+    case 'series':
+      return <SeriesPage />
     case 'mine':
       return <MinePage />
     case 'settings':
