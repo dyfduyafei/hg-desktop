@@ -71,11 +71,7 @@ export function SideNav() {
       <aside className={css.panel} data-open={open}>
         <button className={css.userCard} onClick={() => navigate(MINE_NAV.to)}>
           <span className={css.avatar}>
-            <Icon name="user" size={20} />
-          </span>
-          <span className={css.userMeta}>
-            <span className={css.userName}>未登录</span>
-            <span className={css.userSub}>点击登录账号</span>
+            <Icon name="user" size={24} />
           </span>
         </button>
 

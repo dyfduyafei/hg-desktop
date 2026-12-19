@@ -33,17 +33,16 @@
   pointer-events: auto;
 }
 
-/* —— 用户卡（横排，仅 hover 反馈，不做常驻选中态） —— */
+/* —— 账号入口：仅一个居中的大头像，不占文字宽度 —— */
 .userCard {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
   width: 100%;
-  padding: 8px;
-  margin-bottom: 8px;
+  padding: 8px 0 12px;
+  margin-bottom: 4px;
   border-radius: var(--r-md);
-  text-align: left;
   transition: background 0.15s;
 }
 .userCard:hover {
@@ -52,35 +51,13 @@
 
 .avatar {
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   color: var(--text-2);
   background: var(--bg-sunken);
-}
-
-.userMeta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 1px;
-}
-.userName {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.userSub {
-  font-size: 11px;
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* —— 分组导航 —— */

@@ -7,7 +7,7 @@
   /* —— 窗口 chrome —— */
   --topbar-h: 48px;            /* 整条顶栏；红绿灯圆心约 24，正好垂直居中 */
   --traffic-safe-x: 84px;     /* 红绿灯右侧安全宽度 */
-  --drawer-w: 164px;          /* 悬浮导航抽屉宽度 */
+  --drawer-w: 132px;          /* 悬浮导航抽屉宽度 */
   --drawer-edge: 10px;        /* 左缘唤起热区宽度 */
   --search-h: 32px;
   --content-pad-x: 28px;
