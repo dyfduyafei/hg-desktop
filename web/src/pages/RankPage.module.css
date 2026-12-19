@@ -1,0 +1,310 @@
+/* ===== 排行榜 ===== */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px var(--content-pad-x) 12px var(--content-pad-l);
+  border-bottom: 1px solid var(--line);
+}
+
+.contents {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cTab {
+  padding: 6px 12px;
+  border-radius: 15px;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.cTab:hover {
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+.cTabOn,
+.cTabOn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0;
+}
+
+/* 左侧榜单切换：竖排文字列，贴着缩进线 */
+.boards {
+  flex: 0 0 auto;
+  /* 宽度要连缩进线一起算，否则榜单名会被压成竖排单字 */
+  width: calc(104px + var(--content-pad-l));
+  padding: 16px 8px 24px var(--content-pad-l);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.board {
+  position: relative;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.board:hover {
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+.boardOn,
+.boardOn:hover {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--accent-soft);
+}
+.boardOn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px var(--content-pad-x) 28px 8px;
+}
+
+.boardHead {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.boardHead h2 {
+  font-size: 17px;
+  font-weight: 800;
+}
+.boardHead > span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* 档期切换：胶囊 + 下拉 */
+.histWrap {
+  position: relative;
+  margin-left: auto;
+}
+.histBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+}
+.histBtn:hover,
+.histBtnOn {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.caret {
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4px solid currentColor;
+}
+
+.histPop {
+  position: absolute;
+  right: 0;
+  top: 32px;
+  z-index: 40;
+  width: 216px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-float);
+}
+.histAll {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.histAll:hover {
+  background: var(--bg-sunken);
+}
+.histAllOn {
+  color: var(--accent);
+  font-weight: 600;
+}
+.histYears {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.histYear {
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.histYear:hover {
+  background: var(--bg-sunken);
+}
+.histYearOn {
+  color: var(--text);
+  background: var(--bg-sunken);
+  font-weight: 600;
+}
+.histMonths {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.histMon {
+  height: 26px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.histMon:hover {
+  background: var(--bg-sunken);
+}
+.histMonOn {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+/* 榜单行：名次 + 封面 + 信息 */
+.list {
+  display: flex;
+  flex-direction: column;
+}
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background 0.15s ease;
+}
+.row:hover {
+  background: var(--bg-sunken);
+}
+.pos {
+  flex: 0 0 22px;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  text-align: center;
+  color: var(--text-3);
+}
+.top1 {
+  color: #f0324d;
+}
+.top2 {
+  color: #f07a2d;
+}
+.top3 {
+  color: #e0a600;
+}
+
+.cover {
+  flex: 0 0 54px;
+  width: 54px;
+  aspect-ratio: 3 / 4;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-hover);
+  box-shadow: var(--shadow-card);
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 1px;
+}
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nameLine b {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.score {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--accent);
+}
+.meta {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.chip {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-style: normal;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+}

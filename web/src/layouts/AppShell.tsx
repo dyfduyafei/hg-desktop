@@ -7,6 +7,9 @@ import { FakeTrafficLights } from '../components/FakeTrafficLights'
 import { KeepAlive } from '../app/KeepAlive'
 import type { Route } from '../app/router'
 import { CatalogPage } from '../pages/CatalogPage'
+import { FindPage } from '../pages/FindPage'
+import { RankPage } from '../pages/RankPage'
+import { NewPage } from '../pages/NewPage'
 import { MinePage } from '../pages/MinePage'
 import { SeriesPage } from '../pages/SeriesPage'
 import { SearchPage } from '../pages/SearchPage'
@@ -19,29 +22,11 @@ function renderGroup(group: string) {
     case 'discover':
       return <CatalogPage group="discover" title="刷剧" desc="频道推荐流（第二阶段接数据）" />
     case 'find':
-      return (
-        <CatalogPage
-          group="find"
-          title="筛选"
-          chips={['全部性别', '男生', '女生', '题材', '年份', '排序']}
-        />
-      )
+      return <FindPage />
     case 'rank':
-      return (
-        <CatalogPage
-          group="rank"
-          title="排行榜"
-          chips={['推荐榜', '热播榜', '新剧榜', '收藏榜']}
-        />
-      )
+      return <RankPage />
     case 'new':
-      return (
-        <CatalogPage
-          group="new"
-          title="新剧推荐"
-          chips={['全部性别', '男生', '女生']}
-        />
-      )
+      return <NewPage />
     case 'downloads':
       return <CatalogPage group="downloads" title="下载" desc="已下载与进行中的任务" />
     case 'series':

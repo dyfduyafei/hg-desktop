@@ -80,6 +80,42 @@ export type ListItem = {
   labels?: string[]
   categories?: string[]
   online?: boolean
+  /** 上新日历带的上架时间 */
+  publish_at?: string
+  rating?: string
+  content_type?: number
+  status?: number
+  follow_count?: number
+  play_count?: number
+}
+
+/** 筛选面板的一行：key 是上游参数名，options 是可选值 */
+export type FilterRow = {
+  key: string
+  name: string
+  options: { name: string; value: string }[]
+}
+
+/** 榜单：一个 content（全部/系列剧/…）下有多个 board（推荐榜/热播榜/…） */
+export type RankPeriod = { id: string; name: string; label?: string }
+export type RankBoard = { id: string; name: string; history?: RankPeriod[] }
+export type RankContent = { id: string; name: string; boards?: RankBoard[] }
+export type RankItem = ListItem & {
+  position?: number
+  right_text?: string
+  actors?: string[]
+  hot_comment?: string
+  reserve_text?: string
+  publish_note?: string
+  subscribed?: boolean
+  promoted?: boolean
+  digg_count?: number
+}
+export type RankResult = Paged<RankItem> & {
+  contents?: RankContent[]
+  content?: string
+  board?: string
+  period?: string
 }
 
 export type Paged<T> = {
@@ -141,13 +177,25 @@ export const api = {
     get<Paged<ListItem>>(`/api/discover?cursor=${encodeURIComponent(cursor)}`),
   /** 排行榜：content 空取默认内容榜 */
   rank: (content = '', board = '', cursor = '', period = '') =>
-    get<Paged<ListItem> & { contents?: { id: string; name: string }[]; content?: string }>(
+    get<RankResult>(
       `/api/rank?content=${encodeURIComponent(content)}&board=${encodeURIComponent(board)}` +
         `&cursor=${encodeURIComponent(cursor)}&period=${encodeURIComponent(period)}`,
     ),
-  /** 新剧：按日期推 */
-  newest: (cursor = '') =>
-    get<Paged<ListItem>>(`/api/new?cursor=${encodeURIComponent(cursor)}`),
+  /** 新剧：按日期推（genre 空或 all 表示不筛） */
+  newest: (cursor = '', date = '', genre = '') =>
+    get<Paged<ListItem> & { date?: string; dates?: string[] }>(
+      `/api/new?date=${encodeURIComponent(date)}&cursor=${encodeURIComponent(cursor)}` +
+        `&genre=${encodeURIComponent(genre)}`,
+    ),
+  /** 筛选面板的候选条件 */
+  theaterFilters: () => get<{ rows: FilterRow[] }>('/api/theater/filters'),
+  /** 按条件筛剧：同名多个即多选 */
+  theaterFilter: (selections: Record<string, string[]>, cursor = '') => {
+    const qs = new URLSearchParams()
+    for (const [k, vs] of Object.entries(selections)) for (const v of vs) qs.append(`f.${k}`, v)
+    qs.set('cursor', cursor)
+    return get<Paged<ListItem>>(`/api/theater/filter?${qs.toString()}`)
+  },
   /** 详情页主体 */
   series: (id: string) => get<SeriesDetail>(`/api/series/${encodeURIComponent(id)}`),
   /** 分集列表（上游一次给全，这里只要 items） */
