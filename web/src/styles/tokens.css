@@ -1,63 +1,76 @@
 /* ============================================================
    设计变量（全站唯一的几何 / 颜色来源）
-   旧版顶部间距靠文件末尾一堆 !important 互相覆盖，根因是没有
-   统一 token。新版所有页面、吸顶块、HUD 都从这里取值。
+   方向：网易云式桌面流媒体 —— 灰侧栏 + 白内容拉开层次，
+   克制的分隔线、较小字号、品牌红只用于选中与强调。
    ============================================================ */
 :root {
   /* —— 窗口 chrome —— */
-  --nav-w: 84px;              /* 左侧导航列宽；红绿灯落在这一列顶部 */
-  --chrome-h: 38px;           /* 红绿灯安全带高度（系统按钮底约 21 + 呼吸） */
-  --topbar-h: 52px;          /* 悬浮顶栏带高度 */
-  --search-h: 32px;           /* 搜索胶囊高度 */
-  --content-top: 50px;       /* 页面内容统一起始线：胶囊下沿(42)+8 */
-  --content-pad-x: 24px;     /* 内容区左右内边距 */
-
-  /* —— 播放页 HUD —— */
-  --hud-pad: 16px;           /* HUD 距窗口边缘 */
-  --hud-bottom-safe: 88px;   /* 给底部播放控件让位 */
+  --nav-w: 196px;              /* 宽侧栏：图标 + 文字横排 */
+  --chrome-h: 40px;            /* 红绿灯安全带（按钮圆心约 25，底约 33） */
+  --topbar-h: 56px;
+  --search-h: 34px;
+  --content-pad-x: 28px;
 
   /* —— 圆角 / 阴影 —— */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.06);
-  --shadow-float: 0 10px 34px rgba(0, 0, 0, 0.12);
+  --r-sm: 7px;
+  --r-md: 9px;
+  --r-lg: 14px;
+  --r-panel: 18px;           /* 悬浮大卡片 */
+  --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.08);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --shadow-panel: 0 12px 34px rgba(20, 22, 40, 0.10), 0 1px 2px rgba(20, 22, 40, 0.06);
+  --shadow-pill: 0 6px 20px rgba(20, 22, 40, 0.10), 0 1px 2px rgba(20, 22, 40, 0.06);
 
   /* —— 浅色主题（默认） —— */
-  --bg: #f5f5f7;
-  --bg-elevated: #ffffff;
-  --bg-sunken: #ececf0;
+  --window-bg: #e8e9ee;      /* 窗口底色：托住悬浮卡片 */
+  --bg: #ffffff;              /* 内容区 */
+  --nav-bg: #f7f7f9;          /* 侧栏：比内容略灰，形成层次 */
+  --bg-elevated: #ffffff;     /* 卡片 / 浮层 */
+  --bg-sunken: #ececf0;       /* 搜索框、中性填充 */
   --bg-hover: rgba(0, 0, 0, 0.05);
-  --text: #1c1c1e;
-  --text-2: #5c5c66;
-  --text-3: #9a9aa4;
-  --line: rgba(0, 0, 0, 0.08);
-  --accent: #fe2c55;
-  --accent-press: #e0244a;
-  --accent-soft: rgba(254, 44, 85, 0.12);
+  --bg-active: rgba(254, 44, 85, 0.1);
+  --text: #1b1b1f;
+  --text-2: #55555f;
+  --text-3: #9696a0;
+  --line: rgba(0, 0, 0, 0.07);
+  --line-strong: rgba(0, 0, 0, 0.12);
+  --accent: #f0324d;
+  --accent-press: #d81f3c;
+  --accent-soft: rgba(240, 50, 77, 0.1);
   --on-accent: #ffffff;
-
-  /* 播放页恒为深色，不随主题变 */
-  --stage-bg: #000000;
-  --hud-text: rgba(255, 255, 255, 0.92);
-  --hud-text-dim: rgba(255, 255, 255, 0.66);
-  --hud-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
 
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161618;
-    --bg-elevated: #202024;
-    --bg-sunken: #2c2c31;
-    --bg-hover: rgba(255, 255, 255, 0.07);
-    --text: #f2f2f4;
-    --text-2: #b6b6c0;
-    --text-3: #7e7e88;
-    --line: rgba(255, 255, 255, 0.1);
-    --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.3);
-    --shadow-float: 0 10px 34px rgba(0, 0, 0, 0.5);
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --window-bg: #08080a;
+  --bg: #141416;
+  --nav-bg: #1c1c20;
+  --bg-elevated: #232328;
+  --bg-sunken: #2b2b31;
+  --bg-hover: rgba(255, 255, 255, 0.07);
+  --bg-active: rgba(255, 77, 109, 0.16);
+  --text: #f0f0f3;
+  --text-2: #b4b4bf;
+  --text-3: #7c7c88;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --accent: #ff4d6d;
+  --accent-press: #ff6683;
+  --accent-soft: rgba(255, 77, 109, 0.16);
+  --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.5);
+  --shadow-pill: 0 8px 22px rgba(0, 0, 0, 0.45);
+
+  color-scheme: dark;
+}
+
+/* 播放页恒为深色，不随主题变 */
+:root {
+  --stage-bg: #000000;
+  --hud-text: rgba(255, 255, 255, 0.92);
+  --hud-text-dim: rgba(255, 255, 255, 0.66);
+  --hud-pad: 18px;
+  --hud-bottom-safe: 88px;
 }

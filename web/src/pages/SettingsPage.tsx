@@ -1,14 +1,30 @@
 import { useState } from 'react'
 import { useRefreshNonce } from '../app/navStore'
+import { useTheme } from '../app/themeStore'
 import css from './pages.module.css'
 
-function Switch({ defaultOn = false }: { defaultOn?: boolean }) {
-  const [on, setOn] = useState(defaultOn)
+function Switch({
+  on,
+  onChange,
+  defaultOn = false,
+}: {
+  on?: boolean
+  onChange?: (v: boolean) => void
+  defaultOn?: boolean
+}) {
+  const [inner, setInner] = useState(defaultOn)
+  const controlled = on !== undefined
+  const value = controlled ? on : inner
+  const toggle = () => {
+    const next = !value
+    if (!controlled) setInner(next)
+    onChange?.(next)
+  }
   return (
     <button
-      className={`${css.switch} ${on ? css.switchOn : ''}`}
-      onClick={() => setOn((v) => !v)}
-      aria-pressed={on}
+      className={`${css.switch} ${value ? css.switchOn : ''}`}
+      onClick={toggle}
+      aria-pressed={value}
     />
   )
 }
@@ -28,6 +44,7 @@ function Row({ title, sub, control }: { title: string; sub?: string; control: Re
 /** 设置页骨架：分组 + 开关。真实设置项第二阶段接入。 */
 export function SettingsPage() {
   useRefreshNonce('settings')
+  const { theme, toggle } = useTheme()
 
   return (
     <div className={css.page}>
@@ -39,8 +56,11 @@ export function SettingsPage() {
 
           <div className={css.groupTitle}>外观</div>
           <div className={css.group}>
-            <Row title="跟随系统外观" sub="浅色 / 深色自动切换" control={<Switch defaultOn />} />
-            <Row title="主题色" sub="当前：红" control={<Switch />} />
+            <Row
+              title="深色模式"
+              sub="切换浅色 / 深色外观，选择会自动记住"
+              control={<Switch on={theme === 'dark'} onChange={toggle} />}
+            />
           </div>
 
           <div className={css.groupTitle}>播放</div>

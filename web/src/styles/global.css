@@ -20,7 +20,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   color: var(--text);
-  background: var(--bg);
+  background: var(--window-bg);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   /* 桌面 App：默认不可选中文字，输入框单独放开 */

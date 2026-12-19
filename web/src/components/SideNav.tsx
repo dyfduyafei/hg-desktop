@@ -11,6 +11,12 @@ function groupOf(path: string): string {
   return head ?? 'home'
 }
 
+/** 侧栏分组（按 to 从主导航里取，顺序即展示顺序） */
+const GROUPS: { label: string; to: string[] }[] = [
+  { label: '发现', to: ['/discover', '/find', '/rank', '/new'] },
+  { label: '我的', to: ['/mine/history', '/downloads'] },
+]
+
 export function SideNav() {
   const route = useRoute()
   const bump = useNavStore((s) => s.bump)
@@ -40,28 +46,42 @@ export function SideNav() {
         title={item.label}
       >
         <span className={css.icon}>
-          <Icon name={item.icon} />
+          <Icon name={item.icon} size={18} />
         </span>
         <span className={css.label}>{item.label}</span>
-        {active && <span className={css.indicator} />}
       </button>
     )
   }
 
   return (
     <nav className={css.side}>
-      {/* 顶部安全带：macOS 红绿灯落在这一列，导航从它下方开始，绝不重叠 */}
+      {/* 红绿灯安全带：系统按钮落在这一列，导航从它下方开始，绝不重叠 */}
       <div className={css.trafficSpace} />
 
       <button
-        className={`${css.avatar} ${isActive(MINE_NAV) ? css.avatarActive : ''}`}
+        className={`${css.userCard} ${isActive(MINE_NAV) ? css.userCardActive : ''}`}
         onClick={() => go(MINE_NAV)}
-        title="我的"
       >
-        <Icon name="user" size={26} />
+        <span className={css.avatar}>
+          <Icon name="user" size={20} />
+        </span>
+        <span className={css.userMeta}>
+          <span className={css.userName}>未登录</span>
+          <span className={css.userSub}>点击登录账号</span>
+        </span>
       </button>
 
-      <div className={css.list}>{MAIN_NAV.map(renderItem)}</div>
+      <div className={css.groups}>
+        {GROUPS.map((g) => (
+          <div key={g.label} className={css.group}>
+            <div className={css.groupLabel}>{g.label}</div>
+            {g.to.map((to) => {
+              const item = MAIN_NAV.find((n) => n.to === to)
+              return item ? renderItem(item) : null
+            })}
+          </div>
+        ))}
+      </div>
 
       <div className={css.footer}>{renderItem(SETTINGS_NAV)}</div>
     </nav>

@@ -1,25 +1,36 @@
+/* 顶部悬浮搜索行：透明容器，胶囊自身带材质与阴影；高度跟随搜索 34 */
 .topbar {
-  flex: 0 0 var(--topbar-h);
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 var(--content-pad-x);
-  background: var(--bg);
+  padding: 0 2px;
+  background: transparent;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .search {
-  width: 360px;
-  max-width: 46%;
+  width: 280px;
+  max-width: 42vw;
   height: var(--search-h);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 6px 0 12px;
+  padding: 0 14px;
   border-radius: calc(var(--search-h) / 2);
   background: var(--bg-elevated);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow-pill);
   color: var(--text-3);
-  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.search:focus-within {
+  border-color: var(--line-strong);
 }
 
 .search input {
@@ -35,12 +46,19 @@
   color: var(--text-3);
 }
 
-.search button {
+.iconBtn {
   flex: 0 0 auto;
-  height: 24px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 12px;
+  width: var(--search-h);
+  height: var(--search-h);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
   color: var(--text-2);
-  background: var(--bg-sunken);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pill);
+  transition: background 0.15s, color 0.15s;
+}
+.iconBtn:hover {
+  color: var(--text);
 }

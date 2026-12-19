@@ -1,9 +1,14 @@
+/* 悬浮外壳：灰底上放三张浮层 —— 左导航卡、顶部搜索胶囊、右内容卡。
+   顶部 padding 8 + 搜索高 34，使搜索中心在窗口 y≈25，与红绿灯中心线对齐。 */
 .shell {
   display: grid;
   grid-template-columns: var(--nav-w) 1fr;
+  column-gap: 12px;
   height: 100vh;
   width: 100vw;
-  background: var(--bg);
+  padding: 8px 12px 12px;
+  background: var(--window-bg);
+  overflow: hidden;
 }
 
 .col {
@@ -11,14 +16,20 @@
   grid-row: 1;
   display: flex;
   flex-direction: column;
+  gap: 10px;
   min-width: 0;
+  min-height: 0;
   height: 100%;
 }
 
-/* 内容视口：TopBar 已在正常流中占位，这里只需填满剩余高度。
-   各页面自己管理滚动；我的页吸顶 top:0 即贴在 TopBar 下沿。 */
+/* 内容浮卡：TopBar 在其上方独立悬浮，内容从搜索下沿之后开始 */
 .viewport {
   position: relative;
   flex: 1;
   min-height: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
 }
