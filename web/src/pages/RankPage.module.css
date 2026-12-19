@@ -209,49 +209,63 @@
 .row {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
-  padding: 10px 8px;
-  border-radius: var(--r-md);
+  padding: 16px 10px;
+  border-radius: 12px;
+  border-bottom: 1px solid var(--line);
   text-align: left;
   transition: background 0.15s ease;
 }
 .row:hover {
   background: var(--bg-sunken);
 }
-.pos {
-  flex: 0 0 22px;
-  margin-top: 4px;
-  font-size: 15px;
-  font-weight: 800;
-  font-style: italic;
-  text-align: center;
-  color: var(--text-3);
-}
-.top1 {
-  color: #f0324d;
-}
-.top2 {
-  color: #f07a2d;
-}
-.top3 {
-  color: #e0a600;
-}
 
-.cover {
-  flex: 0 0 54px;
-  width: 54px;
-  aspect-ratio: 3 / 4;
-  border-radius: 6px;
+/* 封面：名次压在左上角（旧工程 rkPoster / rkBadge） */
+.poster {
+  flex: 0 0 auto;
+  position: relative;
+  width: 96px;
+  height: 132px;
+  border-radius: 10px;
   overflow: hidden;
   background: var(--bg-hover);
   box-shadow: var(--shadow-card);
 }
-.cover img {
+.poster img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.badge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px 0 10px 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.3px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(2px);
+}
+.p1 {
+  background: linear-gradient(135deg, #ffb02e, #ff5a3c);
+}
+.p2 {
+  background: linear-gradient(135deg, #2fd6c0, #14a3a0);
+}
+.p3 {
+  background: linear-gradient(135deg, #5b9dff, #3856e6);
 }
 
 .info {
@@ -259,52 +273,127 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding-top: 1px;
+  gap: 6px;
+  padding-top: 2px;
 }
 .nameLine {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 .nameLine b {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.score {
-  flex: 0 0 auto;
-  font-size: 11.5px;
+/* 右侧评分/热度：火苗 + 主题色，整组靠右对齐 */
+.heat {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
   font-style: normal;
   color: var(--accent);
 }
+.flame {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 60%, #ff8a5c, var(--accent) 70%);
+}
 .meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
-.desc {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 11.5px;
+/* 热评：一行引号短评，超长省略 */
+.hot {
+  font-size: 12.5px;
   line-height: 1.5;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 预告条：预告 · 档期 · 预约人数，右边挂预约按钮 */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 520px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--bg-sunken);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.barLead {
+  color: #c8a877;
+  font-weight: 600;
+}
+.barLead::after {
+  content: '·';
+  margin-left: 6px;
+  color: var(--text-3);
+  font-weight: 400;
+}
+.barTxt {
+  color: var(--text-2);
+}
+.barTxt + .barTxt::before {
+  content: '·';
+  margin-right: 6px;
   color: var(--text-3);
 }
+.reserve {
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  font-weight: 600;
+  color: #c8a877;
+  cursor: pointer;
+}
+.reserveOn {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+/* 标签行：评分 / 新剧 / 热度 / 收藏 / 点赞，照官方那种米色胶囊 */
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   margin-top: 2px;
 }
 .chip {
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 500;
   font-style: normal;
-  color: var(--text-2);
-  background: var(--bg-sunken);
+  line-height: 1.5;
+  color: #c8a877;
+  background: rgba(200, 168, 119, 0.19);
+  white-space: nowrap;
+}
+.fresh {
+  color: #2fd6c0;
+  background: rgba(47, 214, 192, 0.16);
+  font-weight: 600;
+}
+.rate {
+  color: var(--accent);
+  background: rgba(240, 50, 77, 0.12);
+}
+.foot {
+  font-size: 12px;
+  color: var(--text-3);
 }

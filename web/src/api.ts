@@ -118,6 +118,10 @@ export type RankItem = ListItem & {
   subscribed?: boolean
   promoted?: boolean
   digg_count?: number
+  /** 上架日期（YYYY-MM-DD），新剧榜/新剧胶囊用它判断 */
+  created_at?: string
+  /** 还没上线的预告作品：走详情页看主页，不直接播 */
+  preview?: boolean
 }
 export type RankResult = Paged<RankItem> & {
   contents?: RankContent[]

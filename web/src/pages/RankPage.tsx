@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type RankBoard, type RankContent, type RankItem, type RankPeriod } from '../api'
+import { toggleReserve, useReserved } from '../app/reserveStore'
 import base from './pages.module.css'
 import css from './RankPage.module.css'
 
@@ -27,6 +28,17 @@ const TYPE_NAME: Record<number, string> = {
   1004: '漫剧',
 }
 
+/** 上架 30 天内的算新剧（官方「新剧」是平台口径，密度上跟它接近） */
+function isFresh(at?: string) {
+  if (!at) return false
+  const d = new Date(`${at.slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return false
+  const now = new Date()
+  now.setHours(0, 0, 0, 0)
+  const days = Math.round((now.getTime() - d.getTime()) / 864e5)
+  return days >= 0 && days <= 30
+}
+
 function todayLabel() {
   const d = new Date()
   return `${d.getMonth() + 1}月${d.getDate()}日已更新`
@@ -40,6 +52,8 @@ function fmtNum(n: number) {
 
 export function RankPage() {
   const refreshNonce = useRefreshNonce('rank')
+  // 预约榜/预告行的「预约」按钮：跟新剧页共用一份本机记录
+  const reserved = useReserved()
   const [contents, setContents] = useState<RankContent[]>([])
   const [items, setItems] = useState<RankItem[]>([])
   const [content, setContent] = useState('all')
@@ -279,34 +293,88 @@ export function RankPage() {
                 .filter(Boolean)
                 .join(' · ')
               const scoreIsHeat = (r.score || '').toString().includes('热度')
+              const preview = Boolean(r.preview || r.reserve_text || r.publish_note)
+              const sid = r.series_id ?? ''
               return (
                 <button
-                  key={`${r.series_id ?? ''}-${i}`}
+                  key={`${sid}-${i}`}
                   className={css.row}
-                  onClick={() => r.series_id && navigate(`/series/${r.series_id}`)}
+                  onClick={() => sid && navigate(`/series/${sid}`)}
                 >
-                  <span className={`${css.pos} ${pos <= 3 ? css[`top${pos}`] : ''}`}>{pos}</span>
-                  <span className={css.cover}>
+                  <span className={css.poster}>
                     {r.cover_url ? <img src={img(r.cover_url)} alt="" loading="lazy" /> : null}
+                    {/* 名次压在封面左上角，前三名各一个颜色（旧工程 rkBadge） */}
+                    <b className={pos <= 3 ? `${css.badge} ${css[`p${pos}`]}` : css.badge}>{pos}</b>
                   </span>
+
                   <span className={css.info}>
                     <span className={css.nameLine}>
                       <b>{r.title}</b>
-                      {r.score && <em className={css.score}>{r.score}</em>}
+                      {r.score && (
+                        <em className={css.heat}>
+                          <i className={css.flame} />
+                          {r.score}
+                        </em>
+                      )}
                     </span>
+
                     {lead && <span className={css.meta}>{lead}</span>}
-                    {r.description && <span className={css.desc}>{r.description}</span>}
-                    <span className={css.chips}>
-                      {r.rating && <i className={css.chip}>评分{String(r.rating).replace(/分$/, '')}</i>}
-                      {typeof r.heat === 'number' && r.heat > 0 && !scoreIsHeat && (
-                        <i className={css.chip}>{fmtNum(r.heat)}热度</i>
-                      )}
-                      {typeof r.follow_count === 'number' && r.follow_count > 0 && (
-                        <i className={css.chip}>{fmtNum(r.follow_count)}收藏</i>
-                      )}
-                      {r.reserve_text && <i className={css.chip}>{r.reserve_text}</i>}
-                      {r.publish_note && <i className={css.chip}>{r.publish_note}</i>}
-                    </span>
+
+                    {r.hot_comment && (
+                      <span className={css.hot}>
+                        “{r.hot_comment.replace(/\[[^\]]{1,4}\]/g, '').replace(/\s+/g, ' ').trim()}”
+                      </span>
+                    )}
+
+                    {preview && (
+                      <span className={css.bar}>
+                        <span className={css.barLead}>预告</span>
+                        {r.reserve_text && <span className={css.barTxt}>{r.reserve_text}</span>}
+                        {r.publish_note && <span className={css.barTxt}>{r.publish_note}</span>}
+                        <span
+                          className={
+                            r.subscribed || (sid && reserved[sid])
+                              ? `${css.reserve} ${css.reserveOn}`
+                              : css.reserve
+                          }
+                          role="button"
+                          onClick={(e) => {
+                            // 预约按钮在整行按钮里，必须拦住冒泡，别把详情页也点开
+                            e.stopPropagation()
+                            if (!sid) return
+                            toggleReserve(sid, {
+                              title: r.title,
+                              cover: r.cover_url,
+                              note: r.publish_note,
+                            })
+                          }}
+                        >
+                          {r.subscribed || (sid && reserved[sid]) ? '已预约' : '预约'}
+                        </span>
+                      </span>
+                    )}
+
+                    {(r.rating || isFresh(r.created_at) || r.heat || r.follow_count || r.digg_count) && (
+                      <span className={css.chips}>
+                        {r.rating && (
+                          <i className={`${css.chip} ${css.rate}`}>
+                            评分{String(r.rating).replace(/分$/, '')}
+                          </i>
+                        )}
+                        {isFresh(r.created_at) && <i className={`${css.chip} ${css.fresh}`}>新剧</i>}
+                        {typeof r.heat === 'number' && r.heat > 0 && !scoreIsHeat && (
+                          <i className={css.chip}>{fmtNum(r.heat)}热度</i>
+                        )}
+                        {typeof r.follow_count === 'number' && r.follow_count > 0 && (
+                          <i className={css.chip}>{fmtNum(r.follow_count)}收藏</i>
+                        )}
+                        {typeof r.digg_count === 'number' && r.digg_count > 0 && (
+                          <i className={css.chip}>{fmtNum(r.digg_count)}点赞</i>
+                        )}
+                      </span>
+                    )}
+
+                    {r.promoted && <span className={css.foot}>平台推荐</span>}
                   </span>
                 </button>
               )
