@@ -1,5 +1,5 @@
-/* MyDouyin 风格：常驻白色大圆角图标 rail，垂直居中、高度自适应内容，
-   浮在内容之上（不占布局）；鼠标悬停时平滑展开为“图标 + 文字”。 */
+/* MyDouyin 风格：常驻毛玻璃图标 rail，垂直居中、高度自适应内容，
+   浮在内容之上（不占布局）；悬停时柔和展开为“图标 + 文字”。 */
 .rail {
   position: absolute;
   left: var(--rail-left);
@@ -13,41 +13,22 @@
   padding: 10px;
 
   background: var(--rail-bg);
+  -webkit-backdrop-filter: blur(var(--rail-blur)) saturate(180%);
+  backdrop-filter: blur(var(--rail-blur)) saturate(180%);
   border: 1px solid var(--line);
   border-radius: var(--rail-radius);
-  box-shadow: var(--shadow-panel);
+  box-shadow: var(--shadow-panel), var(--rail-highlight);
   overflow: hidden;
 
   transition:
-    width 0.18s cubic-bezier(0.22, 0.61, 0.36, 1),
-    box-shadow 0.18s ease;
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s ease,
+    background-color 0.3s ease,
+    border-color 0.3s ease;
 }
 .rail:hover {
   width: var(--rail-w-open);
-  box-shadow: var(--shadow-float);
-}
-
-/* —— 顶部头像：与下方图标共享 36px 视觉列 —— */
-.avatarBtn {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 2px 0 8px;
-}
-.avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--text-2);
-  background: var(--bg-sunken);
-  transition: background 0.15s, color 0.15s;
-}
-.avatarBtn:hover .avatar {
-  color: var(--text);
-  background: var(--bg-hover);
+  box-shadow: var(--shadow-float), var(--rail-highlight);
 }
 
 /* —— 导航项 —— */
@@ -68,7 +49,7 @@
   color: var(--text-2);
   text-align: left;
   white-space: nowrap;
-  transition: background 0.13s, color 0.13s;
+  transition: background 0.18s ease, color 0.18s ease;
 }
 .item:hover {
   background: var(--bg-hover);
@@ -89,15 +70,26 @@
   place-items: center;
 }
 
+/* 文字：默认收起，展开时轻微位移淡入；移出不延迟，快速收回 */
 .txt {
   font-size: 13.5px;
   opacity: 0;
-  transform: translateX(-4px);
+  transform: translateX(-8px);
   pointer-events: none;
-  transition: opacity 0.12s ease, transform 0.12s ease;
+  transition:
+    opacity 0.18s ease,
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
 .rail:hover .txt {
   opacity: 1;
   transform: translateX(0);
-  transition-delay: 0.05s;
 }
+
+/* 展开时逐项错峰进入，形成柔和的依次浮现 */
+.rail:hover .item:nth-child(1) .txt { transition-delay: 0.05s; }
+.rail:hover .item:nth-child(2) .txt { transition-delay: 0.075s; }
+.rail:hover .item:nth-child(3) .txt { transition-delay: 0.1s; }
+.rail:hover .item:nth-child(4) .txt { transition-delay: 0.125s; }
+.rail:hover .item:nth-child(5) .txt { transition-delay: 0.15s; }
+.rail:hover .item:nth-child(6) .txt { transition-delay: 0.175s; }

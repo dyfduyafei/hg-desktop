@@ -4,9 +4,10 @@ import { Icon } from './Icon'
 import css from './TopBar.module.css'
 
 /**
- * 通透标题栏：与内容同色、无分隔线，整条可拖动窗口。
- * 左：红绿灯安全区 + 品牌（无平台下拉）；右：搜索 / 下载 / 主题 / 登录 / 设置。
- * 设置页隐藏搜索，但高度保留，所有页面起始线一致。
+ * 通透标题栏：与内容同色、无分隔线。
+ * 整条非交互区域通过 data-tauri-drag-region 拖动窗口（Tauri 原生，
+ * macOS 不认 CSS -webkit-app-region）；按钮 / 输入框天然不触发拖拽。
+ * 三栏 grid：左品牌、中搜索（相对窗口真正居中）、右操作区。
  */
 export function TopBar() {
   const route = useRoute()
@@ -14,8 +15,8 @@ export function TopBar() {
   const { theme, toggle } = useTheme()
 
   return (
-    <header className={`${css.topbar} app-drag`}>
-      <div className={css.brand}>
+    <header className={css.topbar} data-tauri-drag-region>
+      <div className={css.brand} data-tauri-drag-region>
         <span className={css.logo}>
           <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden>
             <path d="M8 5.5v13l11-6.5z" fill="#fff" />
@@ -24,25 +25,25 @@ export function TopBar() {
         <span className={css.name}>HG Desktop</span>
       </div>
 
-      <div className={`${css.actions} no-drag`}>
-        {showSearch && (
-          <div className={css.search}>
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.2-3.2" />
-            </svg>
-            <input placeholder="搜索短剧、演员…" readOnly />
-          </div>
-        )}
+      {showSearch && (
+        <div className={css.search}>
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.2-3.2" />
+          </svg>
+          <input placeholder="搜索短剧、演员…" readOnly />
+        </div>
+      )}
 
+      <div className={css.actions}>
         <button type="button" className={css.iconBtn} onClick={() => navigate('/downloads')}>
           <Icon name="downloads" size={19} />
         </button>

@@ -1,5 +1,5 @@
 import { Icon } from './Icon'
-import { MAIN_NAV, MINE_NAV, type NavItem } from '../app/nav'
+import { MAIN_NAV, type NavItem } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
 import { useNavStore } from '../app/navStore'
 import css from './SideNav.module.css'
@@ -11,7 +11,7 @@ function groupOf(path: string): string {
   return head ?? 'home'
 }
 
-/** 导航顺序：历史 / 下载在前，其后为内容频道（不展示分组标题与分隔线） */
+/** 导航顺序：历史 / 下载在前，其后为内容频道（纯图标列，无头像与分组标题） */
 const ORDER = [
   '/mine/history',
   '/downloads',
@@ -39,12 +39,6 @@ export function SideNav() {
 
   return (
     <aside className={css.rail}>
-      <button type="button" className={css.avatarBtn} onClick={() => navigate(MINE_NAV.to)}>
-        <span className={css.avatar}>
-          <Icon name="user" size={20} />
-        </span>
-      </button>
-
       <nav className={css.list}>
         {ORDER.map((to) => {
           const item = MAIN_NAV.find((n) => n.to === to)
