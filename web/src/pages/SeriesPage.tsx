@@ -9,7 +9,7 @@ import {
   type ListItem,
   type SeriesDetail,
 } from '../api'
-import { avatarsByActorName } from '../app/actorIndex'
+import { actorsByCastName } from '../app/actorIndex'
 import { PosterCard } from '../components/PosterCard'
 import css from './SeriesPage.module.css'
 
@@ -70,7 +70,7 @@ export function SeriesPage() {
   const [err, setErr] = useState('')
   const [epGroup, setEpGroup] = useState(0)
   const [collected, setCollected] = useState<boolean | null>(null)
-  const [cast, setCast] = useState<{ name: string; avatar?: string }[]>([])
+  const [cast, setCast] = useState<{ name: string; avatar?: string; uid?: string }[]>([])
   const [reviews, setReviews] = useState<CommentItem[]>([])
   const [revTotal, setRevTotal] = useState(0)
   const [revCursor, setRevCursor] = useState('')
@@ -132,7 +132,7 @@ export function SeriesPage() {
         const ids = actorIdsOf(d.rows)
         // 上游对没有头像的演员会给同一张 /novel-static/ 占位图，用了反而像 bug
         const clean = (av?: string) => (av && !av.includes('/novel-static/') ? av : undefined)
-        const byName: Record<string, string> = {}
+        const byName: Record<string, { avatar?: string; uid?: string }> = {}
         if (ids.length) {
           try {
             const res = await api.actors(ids)
@@ -142,7 +142,7 @@ export function SeriesPage() {
               const av = clean(hit?.avatar)
               // 有些剧的 actor_ids 是没资料的占位号（名字是「用户76759999」这种），不能当真
               if (!av || !names[i] || /^用户\d+$/.test(hit?.name ?? '')) return
-              byName[names[i]] = av
+              byName[names[i]] = { avatar: av, uid: aid }
             })
           } catch {
             /* 拿不到就走演员榜兜底 */
@@ -150,18 +150,18 @@ export function SeriesPage() {
         }
         if (names.some((n) => !byName[n])) {
           try {
-            const byNameHit = await avatarsByActorName(
+            const byNameHit = await actorsByCastName(
               names.filter((n) => !byName[n]),
               id,
               d.title ?? '',
             )
-            for (const [n, av] of byNameHit) if (!byName[n]) byName[n] = av
+            for (const [n, hit] of byNameHit) if (!byName[n]) byName[n] = hit
           } catch {
             /* 取不到就只显示首字头像 */
           }
         }
         if (!alive) return
-        setCast(names.map((n) => ({ name: n, avatar: byName[n] })))
+        setCast(names.map((n) => ({ name: n, avatar: byName[n]?.avatar, uid: byName[n]?.uid })))
       } catch (e) {
         if (!alive) return
         setErr(e instanceof Error ? e.message : String(e))
@@ -352,7 +352,12 @@ export function SeriesPage() {
                 </div>
                 <div className={css.castRow}>
                   {cast.map((c) => (
-                    <div key={c.name} className={css.castItem}>
+                    // 认到人的就能点进演员主页；认不到的保持静态，不做假入口
+                    <button
+                      key={c.name}
+                      className={c.uid ? css.castItem : `${css.castItem} ${css.castItemOff}`}
+                      onClick={() => c.uid && navigate(`/actor/${c.uid}`)}
+                    >
                       <div className={css.castAva}>
                         {c.avatar ? (
                           <img src={img(c.avatar)} alt="" />
@@ -361,7 +366,7 @@ export function SeriesPage() {
                         )}
                       </div>
                       <span className={css.castName}>{c.name}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               </section>

@@ -25,7 +25,7 @@ async function actedIn(userId: string, seriesId: string, seriesTitle: string): P
   for (let page = 0; page < 2; page += 1) {
     const res = await api.actorWorks(userId, cursor)
     for (const w of res.items ?? []) {
-      if ((seriesId && w.id === seriesId) || (want && norm(w.title) === want)) return true
+      if ((seriesId && w.series_id === seriesId) || (want && norm(w.title) === want)) return true
     }
     cursor = res.cursor ?? ''
     if (!cursor || !res.has_more) break
@@ -63,17 +63,20 @@ async function pickActor(name: string, seriesId: string, seriesTitle: string): P
   return id
 }
 
-/** 批量按名字取头像；对不上的名字不出现在结果里，交给首字头像兜底 */
-export async function avatarsByActorName(
+/** 找到的演员：账号 id 一定有，头像可能没有（上游给占位图时就被过滤掉了） */
+export type ActorHit = { uid: string; avatar?: string }
+
+/** 批量按名字找人；对不上的名字不出现在结果里，交给首字头像兜底 */
+export async function actorsByCastName(
   names: string[],
   seriesId: string,
   seriesTitle: string,
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+): Promise<Map<string, ActorHit>> {
+  const out = new Map<string, ActorHit>()
   const uids = await Promise.all(names.map((n) => pickActor(n, seriesId, seriesTitle)))
   const need = uids.map((uid, i) => ({ name: names[i], uid })).filter((x) => x.uid)
-  const miss = need.filter((x) => AVA_CACHE.has(x.uid))
-  for (const x of miss) out.set(x.name, AVA_CACHE.get(x.uid)!)
+  // 头像有缓存就先给上，没有也先把 id 交出去（id 能点进演员主页）
+  for (const x of need) out.set(x.name, { uid: x.uid, avatar: AVA_CACHE.get(x.uid) })
   const rest = need.filter((x) => !AVA_CACHE.has(x.uid))
   if (!rest.length) return out
   try {
@@ -82,7 +85,7 @@ export async function avatarsByActorName(
     for (const { name, uid } of rest) {
       const av = clean(byId.get(uid)?.avatar)
       if (av) {
-        out.set(name, av)
+        out.set(name, { uid, avatar: av })
         AVA_CACHE.set(uid, av)
       }
     }

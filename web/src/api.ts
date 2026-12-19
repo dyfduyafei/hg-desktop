@@ -208,6 +208,32 @@ export type ActorInfo = {
   description?: string
 }
 
+/** 演员的一部作品 */
+export type ActorWork = {
+  series_id?: string
+  title?: string
+  description?: string
+  cover_url?: string
+  episode_count?: number
+  tags?: string[]
+  heat?: number
+  plays?: number
+}
+
+/** 演员发过的一条剧评（带被评的那部剧） */
+export type ActorReview = {
+  id: string
+  text?: string
+  created_at?: number
+  digg?: number
+  replies?: number
+  score?: number
+  score_suffix?: string
+  series_id?: string
+  series_title?: string
+  cover_url?: string
+}
+
 export const api = {
   /** 刷剧：首页推荐流 */
   discover: (cursor = '') =>
@@ -246,11 +272,14 @@ export const api = {
       `/api/comments?series=${encodeURIComponent(series)}&episode=&scope=series` +
         `&cursor=${encodeURIComponent(cursor)}&count=${count}`,
     ),
-  /** 演员主页的作品列表（用来核对同名演员是谁） */
+  /** 演员主页的作品列表（也用来核对同名演员是谁） */
   actorWorks: (userId: string, cursor = '') =>
-    get<{ items: { id?: string; title?: string; cover_url?: string }[]; cursor?: string; has_more?: boolean }>(
+    get<Paged<ActorWork>>(
       `/api/actor/works?user_id=${encodeURIComponent(userId)}&cursor=${encodeURIComponent(cursor)}`,
     ),
+  /** 演员发过的剧评 */
+  actorReviews: (userId: string) =>
+    get<{ items: ActorReview[] }>(`/api/actor/reviews?user_id=${encodeURIComponent(userId)}`),
   /** 批量取演员头像/资料（要演员 id，从详情 rows 的 schema 里抠） */
   actors: (ids: string[]) =>
     get<{ items: ActorInfo[] }>(`/api/actors?ids=${encodeURIComponent(ids.join(','))}`),

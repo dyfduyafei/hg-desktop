@@ -12,6 +12,7 @@ import { RankPage } from '../pages/RankPage'
 import { NewPage } from '../pages/NewPage'
 import { MinePage } from '../pages/MinePage'
 import { SeriesPage } from '../pages/SeriesPage'
+import { ActorPage } from '../pages/ActorPage'
 import { SearchPage } from '../pages/SearchPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import css from './AppShell.module.css'
@@ -31,6 +32,8 @@ function renderGroup(group: string) {
       return <CatalogPage group="downloads" title="下载" desc="已下载与进行中的任务" />
     case 'series':
       return <SeriesPage />
+    case 'actor':
+      return <ActorPage />
     case 'search':
       return <SearchPage />
     case 'mine':

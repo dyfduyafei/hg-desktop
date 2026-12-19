@@ -26,6 +26,7 @@ function parseHash(): Route {
   if (head === 'play') group = 'play' // 播放页不进 KeepAlive
   if (head === 'series') group = 'series' // 详情页单实例，换剧靠 id 重拉
   if (head === 'search') group = 'search' // 搜索结果页按 q 重拉
+  if (head === 'actor') group = 'actor' // 演员主页按 id 重拉
 
   return { path, segments, query: new URLSearchParams(qs || ''), group }
 }

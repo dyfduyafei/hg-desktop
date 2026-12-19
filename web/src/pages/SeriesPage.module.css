@@ -325,6 +325,24 @@
   align-items: center;
   gap: 6px;
   width: 64px;
+  cursor: pointer;
+}
+.castItem:hover .castName {
+  color: var(--text);
+}
+.castItem:hover .castAva {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+/* 没认到账号的演员：不能点，不做假入口 */
+.castItemOff,
+.castItemOff:hover {
+  cursor: default;
+}
+.castItemOff:hover .castName {
+  color: var(--text-2);
+}
+.castItemOff:hover .castAva {
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .castAva {
   width: 54px;
