@@ -32,7 +32,6 @@ export function MinePage() {
 
   const loggedIn = useAccount(isLoggedIn)
   const profile = useAccount((s) => s.profile)
-  const openLogin = useAccount((s) => s.openLogin)
   const logout = useAccount((s) => s.logout)
   const ready = useAccount((s) => s.ready)
 
@@ -106,7 +105,7 @@ export function MinePage() {
                   : '登录后同步历史、收藏与追剧进度'}
               </div>
             </div>
-            {loggedIn ? (
+            {loggedIn && (
               <button
                 className={css.logoutBtn}
                 onClick={() => {
@@ -114,10 +113,6 @@ export function MinePage() {
                 }}
               >
                 退出登录
-              </button>
-            ) : (
-              <button className={css.loginBtn} onClick={openLogin} disabled={!ready}>
-                登录
               </button>
             )}
           </div>
@@ -143,13 +138,8 @@ export function MinePage() {
           ) : items.length === 0 && !loading ? (
             <div className={css.state}>
               <p className={css.stateText}>
-                {reason || (loggedIn ? EMPTY_TEXT[tab] : '登录后这里会显示你的历史、收藏和预约') || '还没有内容'}
+                {loggedIn ? reason || EMPTY_TEXT[tab] || '还没有内容' : '还没登录，点右上角「登录」扫码，历史、收藏、预约会同步到这里'}
               </p>
-              {!loggedIn && (
-                <button className={css.stateBtn} onClick={openLogin} disabled={!ready}>
-                  扫码登录
-                </button>
-              )}
             </div>
           ) : (
             <div className={css.grid}>
