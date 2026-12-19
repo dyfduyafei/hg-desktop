@@ -1,12 +1,13 @@
 import { navigate, useRoute } from '../app/router'
 import { useTheme } from '../app/themeStore'
 import { Icon } from './Icon'
+import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
 
 /**
  * 通透标题栏：与内容同色、无分隔线。
- * 整条非交互区域通过 data-tauri-drag-region 拖动窗口（Tauri 原生，
- * macOS 不认 CSS -webkit-app-region）；按钮 / 输入框天然不触发拖拽。
+ * 整条非交互区域通过 data-tauri-drag-region="deep" 拖动窗口
+ * （Tauri 原生；按钮 / 输入框由拖拽脚本自动排除）。
  * 三栏 grid：左品牌、中搜索（相对窗口真正居中）、右操作区。
  */
 export function TopBar() {
@@ -15,13 +16,9 @@ export function TopBar() {
   const { theme, toggle } = useTheme()
 
   return (
-    <header className={css.topbar} data-tauri-drag-region>
-      <div className={css.brand} data-tauri-drag-region>
-        <span className={css.logo}>
-          <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden>
-            <path d="M8 5.5v13l11-6.5z" fill="#fff" />
-          </svg>
-        </span>
+    <header className={css.topbar} data-tauri-drag-region="deep">
+      <div className={css.brand}>
+        <img className={css.logo} src={appIcon} alt="" draggable={false} />
         <span className={css.name}>HG Desktop</span>
       </div>
 

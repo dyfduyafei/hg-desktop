@@ -6,6 +6,9 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  /* 关键：WKWebView 里 grid 单行不会自动撑满并垂直居中（Chrome 会），
+     显式 align-content:center 才能让整行落在 52 的中线上（y=26，即红绿灯中心） */
+  align-content: center;
   padding: 0 20px;
   background: transparent;
 }
@@ -16,22 +19,22 @@
   justify-self: start;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 11px;
   margin-left: calc(var(--traffic-safe-x) - 20px);
   min-width: 0;
   /* 纯展示：让鼠标事件落到带拖拽属性的容器上，整块品牌区都能拖窗 */
   pointer-events: none;
 }
 
+/* 真实 App 图标：画布自带圆角与透明内边距，尺寸略放大以补偿 */
 .logo {
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(145deg, #ff4d63, #e01e3c);
-  box-shadow: 0 3px 8px rgba(224, 30, 60, 0.32);
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .name {
