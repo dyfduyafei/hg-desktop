@@ -1,0 +1,212 @@
+.root {
+  position: absolute;
+  inset: 0;
+  background: var(--stage-bg);
+  overflow: hidden;
+  color: var(--hud-text);
+}
+
+/* —— 视频层：竖屏画面居中，宽度小于窗口时两侧是黑边 —— */
+.videoLayer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.vbox {
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  max-width: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 80% at 30% 10%, rgba(255, 255, 255, 0.14), transparent 55%),
+    linear-gradient(165deg, #3a2330, #141018 70%);
+}
+.fakeDrama {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dmLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* —— HUD：永远相对整个窗口 —— */
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+.hud button {
+  pointer-events: auto;
+}
+
+.topScrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 96px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.5), transparent);
+}
+
+/* 顶部栏：左内边距 84 避开红绿灯安全带，频道与右上操作同一水平线 */
+.topBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 var(--hud-pad) 0 84px;
+}
+.back {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--hud-text);
+  background: rgba(0, 0, 0, 0.28);
+}
+.chans {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.chan {
+  position: relative;
+  font-size: 15px;
+  color: var(--hud-text-dim);
+  padding: 4px 0;
+}
+.chanOn {
+  color: #fff;
+  font-weight: 700;
+}
+.chanOn::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.topRight {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+.topPill {
+  padding: 5px 14px;
+  border-radius: 15px;
+  font-size: 12px;
+  color: var(--hud-text);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* 左下剧名卡：贴窗口左边，位于底部控件上方 */
+.hudBottom {
+  position: absolute;
+  left: var(--hud-pad);
+  right: 104px; /* 给右侧按钮列让位 */
+  bottom: calc(var(--hud-bottom-safe) - 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.dramaTitle {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+}
+.dramaMeta {
+  font-size: 12px;
+  color: var(--hud-text-dim);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* 右下互动列：贴窗口右边 */
+.hudSide {
+  position: absolute;
+  right: var(--hud-pad);
+  bottom: calc(var(--hud-bottom-safe) - 18px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.sideBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--hud-text);
+}
+.sideCircle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
+}
+.sideNum {
+  font-size: 11px;
+  color: var(--hud-text-dim);
+}
+
+/* 底部控件 */
+.controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px var(--hud-pad) 16px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent);
+}
+.timeRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 7px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--hud-text-dim);
+}
+.progress {
+  position: relative;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.progressFill {
+  width: 32%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.progressKnob {
+  position: absolute;
+  left: 32%;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}

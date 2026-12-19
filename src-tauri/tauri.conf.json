@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HG Desktop",
+  "version": "0.2.0",
+  "identifier": "com.local.hongguomac",
+  "build": {
+    "frontendDist": "../web/dist",
+    "beforeBuildCommand": "npm --prefix web run build",
+    "beforeDevCommand": "npm --prefix web run dev",
+    "devUrl": "http://localhost:5274"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "HG Desktop",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 640,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "decorations": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Entertainment",
+    "shortDescription": "HG Desktop · 桌面端短剧播放器"
+  }
+}

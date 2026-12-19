@@ -1,0 +1,24 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--nav-w) 1fr;
+  height: 100vh;
+  width: 100vw;
+  background: var(--bg);
+}
+
+.col {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+/* 内容视口：TopBar 已在正常流中占位，这里只需填满剩余高度。
+   各页面自己管理滚动；我的页吸顶 top:0 即贴在 TopBar 下沿。 */
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}

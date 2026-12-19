@@ -1,0 +1,9 @@
+.pane {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.pane[hidden] {
+  display: none;
+}
