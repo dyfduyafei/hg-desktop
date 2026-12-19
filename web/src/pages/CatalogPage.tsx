@@ -1,5 +1,7 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PosterCard } from '../components/PosterCard'
 import { useRefreshNonce } from '../app/navStore'
+import { api, img, type ListItem, type Paged } from '../api'
 import css from './pages.module.css'
 
 interface CatalogPageProps {
@@ -10,20 +12,70 @@ interface CatalogPageProps {
   chips?: string[]
 }
 
-const FAKE_TITLES = [
-  '重生之都市修仙', '回到古代当王爷', '总裁的隐婚新娘', '逆袭人生',
-  '赘婿出山', '千金归来', '战神归来', '甜妻入怀',
-  '神医弃女', '王牌特工', '豪门恩怨', '少年歌行',
-]
+/** 这一组页面各自对接内核的哪个列表接口 */
+const LOADERS: Record<string, (cursor: string) => Promise<Paged<ListItem>>> = {
+  discover: (cursor) => api.discover(cursor),
+  rank: (cursor) => api.rank('', '', cursor),
+  new: (cursor) => api.newest(cursor),
+}
 
-/** 通用目录页骨架：标题 + 筛选行 + 海报网格。接数据时替换 FAKE 列表。 */
+function subtitleOf(it: ListItem) {
+  if (typeof it.rank === 'number' && it.rank > 0) return `第 ${it.rank} 名`
+  if (it.episode_count) return `共 ${it.episode_count} 集`
+  return it.categories?.[0] ?? ''
+}
+
+/** 通用目录页：标题 + 筛选行 + 真实海报网格（内核数据 + 封面代理） */
 export function CatalogPage({ group, title, desc, chips }: CatalogPageProps) {
-  // 页面常驻不卸载；重复点击当前导航时 nonce 变化，接接口后在这里重新拉取。
   const refreshNonce = useRefreshNonce(group)
+  const loader = LOADERS[group]
+
+  const [items, setItems] = useState<ListItem[]>([])
+  const [cursor, setCursor] = useState('')
+  const [hasMore, setHasMore] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  const load = useCallback(
+    async (nextCursor: string, replace: boolean) => {
+      if (!loader) return
+      setLoading(true)
+      setError('')
+      try {
+        const page = await loader(nextCursor)
+        const list = page.items ?? []
+        setItems((prev) => (replace ? list : [...prev, ...list]))
+        setCursor(page.cursor ?? '')
+        setHasMore(Boolean(page.has_more) && Boolean(page.cursor))
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [loader],
+  )
+
+  // 首次进入 / 点当前导航刷新：重拉第一页
+  useEffect(() => {
+    if (!loader) return
+    setItems([])
+    setCursor('')
+    setHasMore(true)
+    void load('', true)
+  }, [loader, refreshNonce, load])
+
+  // 触底续拉
+  const onScroll = () => {
+    const el = scrollRef.current
+    if (!el || loading || !hasMore || !loader) return
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 400) void load(cursor, false)
+  }
 
   return (
-    <div className={css.page} data-refresh={refreshNonce}>
-      <div className={`${css.scroll} scroll-area`}>
+    <div className={css.page}>
+      <div className={`${css.scroll} scroll-area`} ref={scrollRef} onScroll={onScroll}>
         <div className={css.head}>
           <h1 className={css.title}>{title}</h1>
           {desc && <p className={css.desc}>{desc}</p>}
@@ -39,17 +91,34 @@ export function CatalogPage({ group, title, desc, chips }: CatalogPageProps) {
           </div>
         )}
 
-        <div className={css.grid}>
-          {FAKE_TITLES.map((t, i) => (
-            <PosterCard
-              key={t}
-              title={t}
-              subtitle={`第 ${20 + i} 集 · 骨架占位`}
-              badge={i < 3 ? '新剧' : undefined}
-              hue={(i * 31 + 340) % 360}
-            />
-          ))}
-        </div>
+        {error ? (
+          <div className={css.state}>
+            <p className={css.stateText}>列表没拉下来：{error}</p>
+            <button className={css.stateBtn} onClick={() => void load('', true)}>
+              重试
+            </button>
+          </div>
+        ) : items.length === 0 && !loading ? (
+          <div className={css.state}>
+            <p className={css.stateText}>还没有内容</p>
+          </div>
+        ) : (
+          <div className={css.grid}>
+            {items.map((it, i) => (
+              <PosterCard
+                key={`${it.series_id ?? it.id ?? it.title}-${i}`}
+                title={it.title}
+                subtitle={subtitleOf(it)}
+                badge={it.labels?.[0]}
+                cover={img(it.cover_url)}
+                hue={(i * 31 + 340) % 360}
+              />
+            ))}
+          </div>
+        )}
+
+        {loading && <p className={css.more}>加载中…</p>}
+        {!loading && !hasMore && items.length > 0 && <p className={css.more}>没有更多了</p>}
       </div>
     </div>
   )

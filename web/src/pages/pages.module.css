@@ -182,3 +182,34 @@
 .switchOn::after {
   transform: translateX(17px);
 }
+
+/* ===== 目录页的加载 / 空态 / 错误 ===== */
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 28px 0;
+}
+
+.stateText {
+  font-size: 13px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.stateBtn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-sunken);
+}
+
+.more {
+  padding: 22px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3);
+}

@@ -4,6 +4,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{LogicalPosition, Manager};
 
@@ -61,14 +64,75 @@ fn drag_end(state: tauri::State<'_, DragState>) {
     *state.0.lock().unwrap() = None;
 }
 
+/// 内核 sidecar：负责登录态、签名、列表/详情接口和媒体解密。
+/// 启动后它会在 stdout 打一行 `HONGGUO_CORE_READY http://127.0.0.1:PORT`，
+/// 我们把它记下来给前端用（前端所有请求都打到这个地址）。
+#[derive(Default)]
+struct CoreState(Mutex<Option<String>>);
+
+fn sidecar_path() -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join("hongguo-core-aarch64-apple-darwin");
+    let candidates = [
+        exe_dir.join("hongguo-core"),
+        exe_dir.join("hongguo-core-aarch64-apple-darwin"),
+        dev,
+    ];
+    candidates.into_iter().find(|p| p.exists())
+}
+
+fn spawn_core() -> Option<(Child, String)> {
+    let bin = sidecar_path()?;
+    let mut child = Command::new(&bin)
+        .arg("-port")
+        .arg("0")
+        .arg("-ffmpeg")
+        .arg("/opt/homebrew/bin/ffmpeg")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let mut url = None;
+    for line in BufReader::new(stdout).lines().take(20).flatten() {
+        if let Some(rest) = line.strip_prefix("HONGGUO_CORE_READY ") {
+            url = Some(rest.trim().to_string());
+            break;
+        }
+    }
+    url.map(|u| (child, u))
+}
+
+#[tauri::command]
+fn core_url(state: tauri::State<'_, CoreState>) -> Option<String> {
+    state.0.lock().unwrap().clone()
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(DragState::default())
+        .manage(CoreState::default())
         .setup(|app| {
             let _ = app.get_webview_window("main");
+            // 内核启动会读登录态、探测 ffmpeg，放后台线程，别卡住窗口
+            let handle = app.handle().clone();
+            std::thread::spawn(move || match spawn_core() {
+                Some((child, url)) => {
+                    eprintln!("[hg] core ready: {url}");
+                    if let Some(state) = handle.try_state::<CoreState>() {
+                        *state.0.lock().unwrap() = Some(url);
+                    }
+                    // 进程交给后台托管：这里只保活，退出时系统一起收掉
+                    let mut child = child;
+                    let _ = child.wait();
+                }
+                None => eprintln!("[hg] core 启动失败：找不到 hongguo-core"),
+            });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![drag_begin, drag_move, drag_end])
+        .invoke_handler(tauri::generate_handler![drag_begin, drag_move, drag_end, core_url])
         .run(tauri::generate_context!())
         .expect("error while running HG Desktop");
 }
