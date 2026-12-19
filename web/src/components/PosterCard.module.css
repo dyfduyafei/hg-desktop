@@ -54,9 +54,10 @@
   border-radius: var(--r-md) 0 calc(var(--r-md) - 1px) 0;
   background: linear-gradient(120deg, #ff5f6d, var(--accent));
 }
-/* 红果首发：偏品红；爆剧：橙红；新剧：青绿 */
+/* 红果首发：金色底 + 深棕字（旧工程就是这组，不是品红） */
 .badge_first {
-  background: linear-gradient(120deg, #ff4fa3, #d6249f);
+  color: #4a2600;
+  background: linear-gradient(120deg, #ffd58a, #ffa726);
 }
 .badge_hot {
   background: linear-gradient(120deg, #ff7a4d, #ff2e4d);
