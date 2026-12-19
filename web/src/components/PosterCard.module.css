@@ -56,8 +56,8 @@
 }
 /* 红果首发：金色底 + 深棕字（旧工程就是这组，不是品红） */
 .badge_first {
-  color: #4a2600;
-  background: linear-gradient(120deg, #ffd58a, #ffa726);
+  color: #6b3a00;
+  background: linear-gradient(120deg, #fff3b8, #ffcf4d);
 }
 .badge_hot {
   background: linear-gradient(120deg, #ff7a4d, #ff2e4d);
