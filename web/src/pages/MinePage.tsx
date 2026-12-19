@@ -7,6 +7,7 @@ import { useRefreshNonce } from '../app/navStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
 import { accountApi, img, type MineItem, type MineList, type SyncState } from '../api'
 import { reservedAll } from '../app/reserveStore'
+import { HISTORY_EVENT } from '../app/playback'
 import css from './pages.module.css'
 
 /** 二级筛选：只有预约分「已上线 / 待上线」，两组是上游分开的接口 */
@@ -231,6 +232,16 @@ export function MinePage() {
     setReason('')
     void load(tab, '', true, sub)
   }, [tab, sub, nonce, load])
+
+  // 从播放页返回：静默刷新历史（不清空当前列表，避免闪骨架）
+  useEffect(() => {
+    const onChanged = () => {
+      if (tab !== 'history') return
+      void load('history', '', true, sub)
+    }
+    window.addEventListener(HISTORY_EVENT, onChanged)
+    return () => window.removeEventListener(HISTORY_EVENT, onChanged)
+  }, [tab, sub, load])
 
   // 分类标签：历史里只带 ai 标记，其余的按 id 批量问一次，结果留在本地不重复问
   useEffect(() => {

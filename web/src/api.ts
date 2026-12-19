@@ -67,6 +67,18 @@ export function img(url?: string): string {
   return url
 }
 
+/** 播放地址：内核把解密好的本地 MP4 通过 /stream 吐出，原生支持 Range（可拖拽） */
+export async function streamUrl(
+  episodeId: string,
+  quality: string,
+  size?: number,
+): Promise<string> {
+  const root = await coreUrl()
+  const qs = new URLSearchParams({ quality })
+  if (size) qs.set('v', String(size))
+  return `${root}/stream/${encodeURIComponent(episodeId)}?${qs.toString()}`
+}
+
 export type ListItem = {
   id?: string
   series_id?: string
@@ -185,6 +197,29 @@ export type Episode = {
   digg_count?: number
 }
 
+/** 内核媒体准备状态：下载加密分片 → 解密重封装 → 本地可播放 MP4 */
+export type PlayStatus = 'idle' | 'preparing' | 'ready' | 'failed'
+
+export type PlayState = {
+  episode_id: string
+  status: PlayStatus
+  /** 0~1，下载/解密进度；ready 时为 1 */
+  progress?: number
+  quality?: string
+  /** 时长（毫秒） */
+  duration?: number
+  width?: number
+  height?: number
+  /** 明文文件大小，拼 stream URL 时做缓存版本号 */
+  size?: number
+  error?: string
+  /** ready 后才有，形如 /stream/<id>?quality=720p&v=... */
+  url?: string
+}
+
+export const QUALITIES = ['360p', '480p', '540p', '720p', '1080p'] as const
+export type Quality = (typeof QUALITIES)[number]
+
 /** 整部剧的短评（scope=series），不是分集弹幕/分集评论 */
 export type CommentItem = {
   id: string
@@ -272,6 +307,18 @@ export const api = {
   /** 分集列表（上游一次给全，这里只要 items） */
   episodes: (id: string) =>
     get<{ items: Episode[]; has_more?: boolean }>(`/api/series/${encodeURIComponent(id)}/episodes`),
+  /** 让内核开始准备某一集（幂等：已在准备/已完成会直接返回当前状态）；可顺带预取另一集 */
+  preparePlay: (episodeId: string, quality: string, prefetchId?: string) =>
+    send<PlayState>('/api/play', 'POST', {
+      episode_id: episodeId,
+      quality,
+      ...(prefetchId ? { prefetch_id: prefetchId } : {}),
+    }),
+  /** 轮询准备进度 */
+  playStatus: (episodeId: string, quality: string) =>
+    get<PlayState>(
+      `/api/play/${encodeURIComponent(episodeId)}?quality=${encodeURIComponent(quality)}`,
+    ),
   /** 相关推荐 */
   related: (id: string) => get<Paged<ListItem>>(`/api/series/${encodeURIComponent(id)}/related`),
   /** 整剧剧评（分页） */
@@ -390,6 +437,18 @@ export const accountApi = {
     } & Partial<AccountState>>(`/api/login/qrcheck?token=${encodeURIComponent(token)}`),
   history: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/history?count=${count}&cursor=${encodeURIComponent(cursor)}`),
+  /** 播放进度回传：内核先落本地待推队列，登录态再同步到官方历史 */
+  syncHistory: (p: {
+    series_id: string
+    episode_id: string
+    title?: string
+    cover?: string
+    sub?: string
+    position_ms: number
+    duration_ms: number
+    episode_index?: number
+  }) =>
+    send<{ ok?: boolean; pushed?: boolean; error?: string }>('/api/sync/history', 'POST', p),
   collect: () => get<MineList>('/api/mine/collect'),
   /** 预约：online=true 只取已上线的，false 只取待上线的 */
   reserve: (online = false, cursor = '') =>
