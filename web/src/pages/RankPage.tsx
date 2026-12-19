@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type RankBoard, type RankContent, type RankItem, type RankPeriod } from '../api'
+import { EmojiText } from '../app/emoji'
 import { toggleReserve, useReserved } from '../app/reserveStore'
 import base from './pages.module.css'
 import css from './RankPage.module.css'
@@ -322,7 +323,7 @@ export function RankPage() {
 
                     {r.hot_comment && (
                       <span className={css.hot}>
-                        “{r.hot_comment.replace(/\[[^\]]{1,4}\]/g, '').replace(/\s+/g, ' ').trim()}”
+                        “<EmojiText text={r.hot_comment} />”
                       </span>
                     )}
 

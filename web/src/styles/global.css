@@ -95,3 +95,18 @@ a {
     opacity: 1;
   }
 }
+
+/* ---------- 站内表情（字节系小图）：评论、剧评正文里跟文字同高 ---------- */
+.em {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+  font-style: normal;
+  vertical-align: -1px;
+}
+.emPic {
+  width: 1.35em;
+  height: 1.35em;
+  margin: 0 1px;
+  display: inline-block;
+  vertical-align: -0.32em;
+  object-fit: contain;
+}

@@ -10,6 +10,7 @@ import {
   type SeriesDetail,
 } from '../api'
 import { actorsByCastName } from '../app/actorIndex'
+import { EmojiText } from '../app/emoji'
 import { PosterCard } from '../components/PosterCard'
 import css from './SeriesPage.module.css'
 
@@ -453,7 +454,7 @@ export function SeriesPage() {
                           <span className={css.revTime}>{ago(c.created_at)}</span>
                         </div>
                         <p className={long && !open ? `${css.revText} ${css.revClamp}` : css.revText}>
-                          {c.text}
+                          <EmojiText text={c.text} />
                         </p>
                         {long && (
                           <button

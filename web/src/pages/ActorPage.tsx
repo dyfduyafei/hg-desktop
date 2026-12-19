@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, img, type ActorInfo, type ActorWork, type ActorReview } from '../api'
+import { EmojiText } from '../app/emoji'
 import { navigate } from '../app/router'
 import { PosterCard } from '../components/PosterCard'
 import css from './ActorPage.module.css'
@@ -256,7 +257,9 @@ export function ActorPage() {
                       </p>
                     </div>
                   </div>
-                  <p className={css.revText}>{r.text}</p>
+                  <p className={css.revText}>
+                    <EmojiText text={r.text || ''} />
+                  </p>
                   <div className={css.revFoot}>
                     <span>{ago(r.created_at)}</span>
                     <span className={css.revLike}>赞 {r.digg ?? 0}</span>
