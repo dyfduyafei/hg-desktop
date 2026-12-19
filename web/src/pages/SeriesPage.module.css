@@ -26,6 +26,54 @@
   background: var(--bg-hover);
 }
 
+/* ===== 页签：选集 / 剧评 / 猜你喜欢 ===== */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 20px 0 0;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  height: 0;
+}
+.tab {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 8px 2px 11px;
+  font-size: 14px;
+  color: var(--text-2);
+  transition: color 0.15s ease;
+}
+.tab:hover {
+  color: var(--text);
+}
+.tabOn,
+.tabOn:hover {
+  color: var(--text);
+  font-weight: 700;
+}
+.tabOn::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.tabNum {
+  margin-left: 5px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
 /* ===== 主体：左封面右信息 ===== */
 .hero {
   display: flex;

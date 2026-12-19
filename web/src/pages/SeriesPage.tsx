@@ -77,6 +77,8 @@ export function SeriesPage() {
   const [revBusy, setRevBusy] = useState(false)
   const [revOpen, setRevOpen] = useState<Record<string, boolean>>({})
   const [guess, setGuess] = useState<ListItem[]>([])
+  // 页签跟旧工程一致：选集（含演员/相关推荐）/ 剧评 / 猜你喜欢
+  const [dTab, setDTab] = useState<'eps' | 'reviews' | 'guess'>('eps')
   const [busy, setBusy] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -96,6 +98,7 @@ export function SeriesPage() {
     setRevCursor('')
     setRevHasMore(false)
     setGuess([])
+    setDTab('eps')
     // 换剧时回到顶部，别沿用上一部剧的滚动位置
     scrollRef.current?.scrollTo({ top: 0 })
 
@@ -282,120 +285,144 @@ export function SeriesPage() {
           </div>
         </section>
 
-        {/* 演员：名字来自详情，头像尽量用上游 actor_ids 补 */}
-        {cast.length > 0 && (
-          <section className={css.section}>
-            <div className={css.secHead}>
-              <h2 className={css.secTitle}>演员</h2>
-              <span className={css.secMeta}>{detail.cast_label || '主演'}</span>
-            </div>
-            <div className={css.castRow}>
-              {cast.map((c) => (
-                <div key={c.name} className={css.castItem}>
-                  <div className={css.castAva}>
-                    {c.avatar ? (
-                      <img src={img(c.avatar)} alt="" />
-                    ) : (
-                      <span>{c.name.slice(0, 1)}</span>
-                    )}
-                  </div>
-                  <span className={css.castName}>{c.name}</span>
+        {/* 页签：选集 / 剧评 / 猜你喜欢，跟旧工程一样在简介下面切块 */}
+        <div className={css.tabs}>
+          {(
+            [
+              ['eps', '选集'],
+              ['reviews', '剧评'],
+              ['guess', '猜你喜欢'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              className={dTab === k ? `${css.tab} ${css.tabOn}` : css.tab}
+              onClick={() => setDTab(k)}
+            >
+              {label}
+              {k === 'reviews' && revTotal > 0 && <i className={css.tabNum}>{revTotal}</i>}
+            </button>
+          ))}
+        </div>
+
+        {dTab === 'eps' && (
+          <>
+            {/* 演员：名字来自详情，头像尽量用上游 actor_ids 补 */}
+            {cast.length > 0 && (
+              <section className={css.section}>
+                <div className={css.secHead}>
+                  <h2 className={css.secTitle}>演员</h2>
+                  <span className={css.secMeta}>{detail.cast_label || '主演'}</span>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 选集 */}
-        {eps.length > 0 && (
-          <section className={css.section}>
-            <div className={css.secHead}>
-              <h2 className={css.secTitle}>选集</h2>
-              <span className={css.secMeta}>共 {eps.length} 集</span>
-            </div>
-            <div className={css.epGrid}>
-              {shown.map((ep) => (
-                <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
-                  <span className={css.epNum}>{ep.number}</span>
-                  {ep.digg_count ? (
-                    <span className={css.epLikes}>♥ {views(ep.digg_count)}</span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-            {!allEps && eps.length > EP_PAGE && (
-              <button className={css.moreBtn} onClick={() => setAllEps(true)}>
-                展开全部 {eps.length} 集
-              </button>
+                <div className={css.castRow}>
+                  {cast.map((c) => (
+                    <div key={c.name} className={css.castItem}>
+                      <div className={css.castAva}>
+                        {c.avatar ? (
+                          <img src={img(c.avatar)} alt="" />
+                        ) : (
+                          <span>{c.name.slice(0, 1)}</span>
+                        )}
+                      </div>
+                      <span className={css.castName}>{c.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
-          </section>
+
+            {eps.length > 0 ? (
+              <section className={css.section}>
+                <div className={css.secHead}>
+                  <h2 className={css.secTitle}>选集</h2>
+                  <span className={css.secMeta}>共 {eps.length} 集</span>
+                </div>
+                <div className={css.epGrid}>
+                  {shown.map((ep) => (
+                    <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
+                      <span className={css.epNum}>{ep.number}</span>
+                      {ep.digg_count ? (
+                        <span className={css.epLikes}>♥ {views(ep.digg_count)}</span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+                {!allEps && eps.length > EP_PAGE && (
+                  <button className={css.moreBtn} onClick={() => setAllEps(true)}>
+                    展开全部 {eps.length} 集
+                  </button>
+                )}
+              </section>
+            ) : (
+              <p className={css.state}>剧集还没上线，上线后会出现在这里</p>
+            )}
+
+            {related.length > 0 && (
+              <section className={css.section}>
+                <div className={css.secHead}>
+                  <h2 className={css.secTitle}>相关推荐</h2>
+                </div>
+                <div className={css.grid}>
+                  {related.map((it, i) => (
+                    <PosterCard
+                      key={`${it.id ?? it.title}-${i}`}
+                      title={it.title}
+                      subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
+                      cover={img(it.cover_url)}
+                      hue={(i * 37 + 200) % 360}
+                      onClick={() => navigate(`/series/${it.id}`)}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
 
-        {/* 相关推荐 */}
-        {related.length > 0 && (
+        {dTab === 'reviews' && (
           <section className={css.section}>
-            <div className={css.secHead}>
-              <h2 className={css.secTitle}>相关推荐</h2>
-            </div>
-            <div className={css.grid}>
-              {related.map((it, i) => (
-                <PosterCard
-                  key={`${it.id ?? it.title}-${i}`}
-                  title={it.title}
-                  subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
-                  cover={img(it.cover_url)}
-                  hue={(i * 37 + 200) % 360}
-                  onClick={() => navigate(`/series/${it.id}`)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-        {/* 剧评：整部剧的短评 */}
-        {(reviews.length > 0 || revTotal > 0) && (
-          <section className={css.section}>
-            <div className={css.secHead}>
-              <h2 className={css.secTitle}>剧评</h2>
-              {revTotal > 0 && <span className={css.secMeta}>{revTotal} 条</span>}
-            </div>
-            <div className={css.reviews}>
-              {reviews.map((c) => {
-                const long = (c.text ?? '').length > 120
-                const open = Boolean(revOpen[c.id])
-                return (
-                  <div key={c.id} className={css.review}>
-                    <div className={css.revAva}>
-                      {c.avatar ? (
-                        <img src={img(c.avatar)} alt="" />
-                      ) : (
-                        <span>{(c.user || '匿').slice(0, 1)}</span>
-                      )}
-                    </div>
-                    <div className={css.revMain}>
-                      <div className={css.revHead}>
-                        <span className={css.revUser}>{c.user || '匿名'}</span>
-                        <span className={css.revTime}>{ago(c.created_at)}</span>
+            {reviews.length === 0 ? (
+              <p className={css.state}>还没有剧评</p>
+            ) : (
+              <div className={css.reviews}>
+                {reviews.map((c) => {
+                  const long = (c.text ?? '').length > 120
+                  const open = Boolean(revOpen[c.id])
+                  return (
+                    <div key={c.id} className={css.review}>
+                      <div className={css.revAva}>
+                        {c.avatar ? (
+                          <img src={img(c.avatar)} alt="" />
+                        ) : (
+                          <span>{(c.user || '匿').slice(0, 1)}</span>
+                        )}
                       </div>
-                      <p className={long && !open ? `${css.revText} ${css.revClamp}` : css.revText}>
-                        {c.text}
-                      </p>
-                      {long && (
-                        <button
-                          className={css.revToggle}
-                          onClick={() => setRevOpen((prev) => ({ ...prev, [c.id]: !open }))}
-                        >
-                          {open ? '收起' : '展开'}
-                        </button>
-                      )}
-                      <div className={css.revMeta}>
-                        <span>赞 {c.likes || 0}</span>
-                        {c.replies ? <span>回复 {c.replies}</span> : null}
+                      <div className={css.revMain}>
+                        <div className={css.revHead}>
+                          <span className={css.revUser}>{c.user || '匿名'}</span>
+                          <span className={css.revTime}>{ago(c.created_at)}</span>
+                        </div>
+                        <p className={long && !open ? `${css.revText} ${css.revClamp}` : css.revText}>
+                          {c.text}
+                        </p>
+                        {long && (
+                          <button
+                            className={css.revToggle}
+                            onClick={() => setRevOpen((prev) => ({ ...prev, [c.id]: !open }))}
+                          >
+                            {open ? '收起' : '展开'}
+                          </button>
+                        )}
+                        <div className={css.revMeta}>
+                          <span>赞 {c.likes || 0}</span>
+                          {c.replies ? <span>回复 {c.replies}</span> : null}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
+            )}
             {revHasMore && (
               <button className={css.moreBtn} disabled={revBusy} onClick={() => void moreReviews()}>
                 {revBusy ? '加载中…' : '查看更多剧评'}
@@ -404,24 +431,24 @@ export function SeriesPage() {
           </section>
         )}
 
-        {/* 猜你喜欢：首页推荐流里挑 6 部，剔掉当前这部 */}
-        {guess.length > 0 && (
+        {dTab === 'guess' && (
           <section className={css.section}>
-            <div className={css.secHead}>
-              <h2 className={css.secTitle}>猜你喜欢</h2>
-            </div>
-            <div className={css.grid}>
-              {guess.map((it, i) => (
-                <PosterCard
-                  key={`${it.id ?? it.title}-g${i}`}
-                  title={it.title}
-                  subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
-                  cover={img(it.cover_url)}
-                  hue={(i * 41 + 120) % 360}
-                  onClick={() => navigate(`/series/${it.id}`)}
-                />
-              ))}
-            </div>
+            {guess.length === 0 ? (
+              <p className={css.state}>还没有推荐</p>
+            ) : (
+              <div className={css.grid}>
+                {guess.map((it, i) => (
+                  <PosterCard
+                    key={`${it.id ?? it.title}-g${i}`}
+                    title={it.title}
+                    subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
+                    cover={img(it.cover_url)}
+                    hue={(i * 41 + 120) % 360}
+                    onClick={() => navigate(`/series/${it.id}`)}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         )}
       </div>
