@@ -88,6 +88,27 @@ export type Paged<T> = {
   has_more?: boolean
 }
 
+/** 热搜榜条目 */
+export type HotItem = {
+  series_id?: string
+  title: string
+  cover_url?: string
+  episode_count?: number
+  position?: number
+  search_score?: string
+  heat?: string
+  tag?: string
+  tag_color?: string
+  sub_info?: string[]
+  expect?: string
+}
+
+export type HotTopic = { id?: string; title: string; query?: string; heat?: string }
+
+export type HotBoard = { name: string; items?: HotItem[]; topics?: HotTopic[] }
+
+export type HotSearch = { guesses?: HotItem[]; boards?: HotBoard[] }
+
 /** 详情页：剧集主体 */
 export type SeriesDetail = {
   id: string
@@ -134,6 +155,16 @@ export const api = {
     get<{ items: Episode[]; has_more?: boolean }>(`/api/series/${encodeURIComponent(id)}/episodes`),
   /** 相关推荐 */
   related: (id: string) => get<Paged<ListItem>>(`/api/series/${encodeURIComponent(id)}/related`),
+  /** 关键词搜索结果 */
+  search: (q: string, cursor = '') =>
+    get<Paged<ListItem>>(`/api/search?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(cursor)}`),
+  /** 热搜榜 / 热点话题榜 / 预约榜 + 猜你想搜，一次取回 */
+  searchHot: () => get<HotSearch>('/api/search/hot'),
+  /** 输入联想词 */
+  suggest: (q: string) =>
+    get<{ items: { text: string; keyword?: string; kind?: number }[] }>(
+      `/api/suggest?q=${encodeURIComponent(q)}`,
+    ),
 }
 
 export type AccountState = {

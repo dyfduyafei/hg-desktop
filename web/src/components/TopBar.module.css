@@ -13,6 +13,9 @@
   background: transparent;
   /* 顶栏下沿细线：作为标题栏与内容的参考分隔线 */
   border-bottom: 1px solid var(--line);
+  /* 搜索面板要盖在内容上，顶栏自己得抬一层 */
+  position: relative;
+  z-index: 60;
 }
 
 /* —— 左：品牌（无平台下拉箭头） —— */
@@ -47,39 +50,12 @@
   white-space: nowrap;
 }
 
-/* —— 中：搜索（窗口居中） —— */
-.search {
+/* —— 中：全局搜索（窗口居中；面板从这一格里往下弹） —— */
+.searchSlot {
   grid-column: 2;
-  width: 320px;
-  max-width: 34vw;
-  height: var(--search-h);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 13px;
-  border-radius: 16px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-pill);
-  color: var(--text-3);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.search:focus-within {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-pill), 0 0 0 3px var(--bg-hover);
-}
-
-.search input {
-  flex: 1;
+  width: 420px;
+  max-width: 44vw;
   min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 13px;
-  color: var(--text);
-}
-.search input::placeholder {
-  color: var(--text-3);
 }
 
 /* —— 右：操作区 —— */

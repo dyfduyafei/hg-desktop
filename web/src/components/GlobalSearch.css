@@ -1,0 +1,1522 @@
+/* 顶栏全局搜索：样式取自旧工程 styles.css 里所有 .gs* 规则，变量映射到本工程 tokens */
+
+.gsWrap {
+  position: relative;
+  width: min(620px, 100%);
+  margin: 0 auto;
+}
+
+.gsField {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.gsWrap.on .gsField {
+  border-color: var(--line);
+  background: var(--bg-elevated);
+}
+
+.gsInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.gsInput::placeholder {
+  color: var(--text-3);
+}
+
+.gsKbd {
+  flex: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+
+.gsClear {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  line-height: 1;
+  font-size: 15px;
+  border-radius: 50%;
+  color: var(--text-2);
+  background: var(--bg-hover);
+}
+
+.gsClear:hover {
+  color: var(--text);
+}
+
+.gsPanel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: min(74vh, 760px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+  padding: 6px 0 12px;
+  scrollbar-gutter: stable;
+}
+
+.gsCueList {
+  padding: 4px 0;
+}
+
+.gsCue {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 16px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+}
+
+.gsCue svg {
+  color: var(--text-3);
+  flex: none;
+}
+
+.gsCue:hover {
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+
+.gsSec {
+  padding: 10px 16px 2px;
+}
+
+.gsSecHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  font-size: 12px;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+}
+
+.gsSecAct {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.gsSecAct:hover {
+  color: var(--accent-press);
+}
+
+.gsSecAct:disabled {
+  color: var(--text-3);
+}
+
+.gsChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  row-gap: 13px;
+}
+
+.gsChips.gsCueGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: start;
+}
+
+.gsChips.gsCueGrid .gsChip {
+  max-width: 100%;
+  width: auto;
+  text-align: left;
+}
+
+.gsChipWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.gsChip {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.gsChip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.gsChipWrap:hover .gsChip {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.gsChipX {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 15px;
+  height: 15px;
+  line-height: 1;
+  font-size: 11px;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.gsChipWrap:hover .gsChipX {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gsChipX:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.gsEmpty {
+  font-size: 12px;
+  color: var(--text-3);
+  padding: 2px 0 6px;
+}
+
+.gsSec.isBoard {
+  margin-top: 8px;
+  border-top: 1px solid var(--line-strong);
+  padding-top: 10px;
+}
+
+.gsTabs {
+  display: flex;
+  gap: 16px;
+  padding: 0 0 6px;
+}
+
+.gsTab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 3px 0 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.gsTab:hover {
+  color: var(--text-2);
+}
+
+.gsTab.on {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.gsTab.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+.gsList {
+  padding: 2px 0 0;
+}
+
+.gsRow {
+  display: grid;
+  grid-template-columns: 20px 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.gsRow:hover {
+  background: var(--bg-sunken);
+}
+
+.gsRank {
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gsRank.top {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.gsCover {
+  width: 40px;
+  height: 53px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-hover);
+  display: block;
+}
+
+.gsCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gsMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gsTitle {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gsMeta {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.gsHeat {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.gsTopic {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.gsTopic:hover {
+  background: var(--bg-sunken);
+}
+
+.gsTopicText {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topBar .gsField {
+  height: 40px;
+  background: color-mix(in srgb, var(--card) 76%, transparent);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.topBar .gsField {
+  height: 32px;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.topBar .gsField .gsKbd {
+  height: 18px;
+  font-size: 10.5px;
+  padding: 0 5px;
+}
+
+.topBar .gsField {
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+}
+
+.app.playing .topBar .gsField {
+  background: rgba(22, 22, 24, 0.62);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.app.playing .topBar .gsInput {
+  color: #f3f3f5;
+}
+
+.app.playing .topBar .gsInput::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.app.playing .topBar .gsKbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.topBar .gsWrap {
+  position: relative;
+  z-index: 1;
+}
+
+.topBar .gsPanel {
+  z-index: 905;
+  background: var(--bg-elevated);
+}
+
+.topBar .gsField {
+  width: 100%;
+}
+
+.topBar .tbMid .gsWrap {
+  width: 100%;
+}
+
+.topBar:has(.gsWrap.on) {
+  opacity: 1;
+}
+
+.topBar:has(.gsWrap.on) > * {
+  pointer-events: auto;
+}
+
+.topBar.onFind .gsField {
+  width: 100%;
+}
+
+.app.playing .topBar .gsPanel {
+  --text: #f4f4f6;
+  --text-2: rgba(255, 255, 255, 0.86);
+  --muted: rgba(255, 255, 255, 0.62);
+  --muted-2: rgba(255, 255, 255, 0.54);
+  --muted-3: rgba(255, 255, 255, 0.42);
+  --soft: rgba(255, 255, 255, 0.08);
+  --soft-2: rgba(255, 255, 255, 0.12);
+  --panel: rgba(22, 22, 26, 0.92);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-2: rgba(255, 255, 255, 0.08);
+  --line-3: rgba(255, 255, 255, 0.2);
+  background: rgba(22, 22, 26, 0.92);
+  border-color: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(30px) saturate(1.6);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+}
+
+.app.playing .topBar .gsPanel {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.topBar .gsPanel {
+  top: calc(100% + 10px);
+}
+
+.topBar.playBar .tbMid .gsWrap, .topBar.playBar .tbMid .gsField {
+  width: 100%;
+}
+
+.app.playing .topBar.playBar .gsField {
+  height: 34px;
+  padding: 0 10px 0 12px;
+  gap: 8px;
+  font-size: 12.5px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.app.playing .topBar.playBar .gsField::placeholder {
+  color: var(--text-3);
+}
+
+.app.playing .topBar.playBar .gsKbd {
+  color: var(--text-3);
+  border-color: var(--line);
+  background: var(--bg-elevated);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsField {
+  background: var(--tint-surface-2);
+  border-color: var(--tint-line);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsField {
+  background: hsl(var(--tint-h) 30% 17%);
+  border-color: hsl(var(--tint-h) 24% 24%);
+  color: var(--text);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsField::placeholder {
+  color: hsl(var(--tint-h) 16% 52%);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsField:hover, :root[data-tint='1'] .app.playing .topBar.playBar .gsField:focus-within {
+  background: hsl(var(--tint-h) 30% 19%);
+  border-color: hsl(var(--tint-h) 30% 32%);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsKbd {
+  background: hsl(var(--tint-h) 30% 20%);
+  border-color: hsl(var(--tint-h) 24% 26%);
+  color: hsl(var(--tint-h) 16% 58%);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsField {
+  background: hsl(var(--tint-h) 58% 95%);
+  border-color: hsl(var(--tint-h) 45% 85%);
+  color: var(--text);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsField::placeholder {
+  color: hsl(var(--tint-h) 22% 46%);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsField:hover, :root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsField:focus-within {
+  background: hsl(var(--tint-h) 58% 97%);
+  border-color: hsl(var(--tint-h) 50% 78%);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsKbd {
+  background: hsl(var(--tint-h) 55% 97%);
+  border-color: hsl(var(--tint-h) 45% 85%);
+  color: hsl(var(--tint-h) 22% 45%);
+}
+
+:root[data-theme='light'] .app.playing .topBar .gsPanel, :root[data-theme='light'] .app.playing .topBar.playBar .gsPanel {
+  --text: #16161c;
+  --text-2: #3c3c48;
+  --muted: #5f5f6d;
+  --muted-2: #6e6e7c;
+  --muted-3: #83838f;
+  --soft: #f1f1f5;
+  --soft-2: #e9e9ef;
+  --panel: #ffffff;
+  --line: #e2e2ea;
+  --line-2: #ececf2;
+  --line-3: #d4d4e0;
+  background: #ffffff;
+  border-color: #e2e2ea;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 22px 48px rgba(40, 20, 20, 0.14);
+}
+
+.app.playing .topBar.playBar .gsInput {
+  color: var(--text);
+}
+
+.app.playing .topBar.playBar .gsInput::placeholder {
+  color: var(--text-3);
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsInput {
+  color: #f4f4f7;
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsInput::placeholder {
+  color: hsl(var(--tint-h) 16% 62%);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsInput {
+  color: var(--text);
+}
+
+:root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsInput::placeholder {
+  color: hsl(var(--tint-h) 26% 42%);
+}
+
+.app:not(.playing) .topBar .tbMid .gsWrap, .app:not(.playing) .topBar .tbMid .gsField {
+  width: 100%;
+}
+
+.topBar .tbMid .gsWrap, .topBar .tbMid .gsField, .app:not(.playing) .topBar .tbMid .gsWrap, .app:not(.playing) .topBar .tbMid .gsField {
+  width: 100%;
+}
+
+.gsField .gsGo {
+  flex: 0 0 auto;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 2px 0 12px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  animation: gsGoIn 0.2s ease both;
+  transition: opacity 0.15s ease;
+}
+
+.gsField .gsGo:hover {
+  opacity: 0.72;
+}
+
+.gsField .gsGo:active {
+  opacity: 0.55;
+}
+
+.topBar .gsField, .topBar .playBar .gsField, .topBar .tbMid .gsField {
+  border-radius: var(--win-r) !important;
+}
+
+.topBar .gsField, .topBar .playBar .gsField, .topBar .tbMid .gsField {
+  padding: 0 10px 0 16px !important;
+  gap: 6px;
+}
+
+.gsField .gsGo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin-left: 0;
+  padding: 0 1px 0 9px;
+}
+
+.gsChipX {
+  top: -5px;
+  right: -5px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--text-3);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease,
+    color 0.14s ease, border-color 0.14s ease;
+  z-index: 2;
+}
+
+.gsChipWrap:hover .gsChipX {
+  opacity: 1;
+  transform: none;
+}
+
+.gsChipX:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.gsTopic .gsHeat {
+  color: #ff5a2b;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.gsTopic:hover .gsHeat {
+  color: #ff4a17;
+}
+
+.gsSec.isBoard {
+  margin: 12px 8px 4px;
+  padding: 12px 10px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff0ea 0%, #fdf6f3 34%, #f8f8fa 100%);
+}
+
+:root[data-theme='dark'] .gsSec.isBoard {
+  background: linear-gradient(180deg, rgba(255, 45, 85, 0.13) 0%, rgba(255, 255, 255, 0.035) 42%, rgba(255, 255, 255, 0.02) 100%);
+}
+
+.gsSec.isBoard .gsTabs {
+  padding: 0 4px 8px;
+}
+
+.gsTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gsTitleRow .gsTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.gsTag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #fff;
+}
+
+.gsHeat.gsExpect {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gsHeat.gsExpect svg {
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+
+.gsMetaRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gsMetaRow .gsMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gsHeat.gsScore {
+  color: var(--accent);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.gsHeat.gsScore, .gsHeat.gsExpect, .gsTopic .gsHeat {
+  color: #ff5a2b;
+}
+
+.gsSecHead {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.gsTab {
+  font-weight: 600;
+}
+
+.gsTab.on {
+  font-weight: 700;
+}
+
+.gsSec.isBoard {
+  margin: 12px 0 -12px;
+  padding: 12px 16px 14px;
+  border: 0;
+  border-radius: 0;
+}
+
+.gsPanel {
+  scrollbar-gutter: auto;
+}
+
+.gsSec.isBoard {
+  border-radius: 14px 14px 0 0;
+}
+
+.gsSecHead .gsSecAct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-right: -4px;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+
+.gsSecHead .gsSecAct:hover {
+  color: var(--text-2);
+  background: var(--bg-sunken);
+}
+
+.gsSecHead .gsSecAct svg {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.gsSecHead .gsSecAct.spin svg {
+  animation: gsSpin 0.9s linear infinite;
+}
+
+.gsChipWrap .gsChipX {
+  top: -7px;
+  right: -7px;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+  font-size: 13px;
+  transform: none;
+}
+
+.gsChipWrap .gsChipX:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.gsChip {
+  border-radius: 7px;
+}
+
+.gsChipWrap .gsChipX {
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.gsChipWrap .gsChipX:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.gsChipWrap .gsChipX svg {
+  display: block;
+}
+
+.gsSkWrap {
+  display: contents;
+}
+
+.gsSk {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.gsSk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  animation: gsSkSweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+:root[data-theme='dark'] .gsSk::after, .app.playing .topBar .gsSk::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+
+.gsSkChip {
+  height: 26px;
+  border-radius: 999px;
+}
+
+.gsSkList {
+  pointer-events: none;
+}
+
+.gsSkRow {
+  display: grid;
+  grid-template-columns: 20px 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 4px;
+}
+
+.gsSkCover {
+  width: 40px;
+  height: 53px;
+}
+
+.gsSkLines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gsSkBar {
+  height: 11px;
+  border-radius: 4px;
+}
+
+.gsIn {
+  animation: gsIn 0.2s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+.gsWrap.on .gsPanel {
+  animation: gsPanelIn 0.16s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsSk::after,
+  .gsIn,
+  .gsWrap.on .gsPanel {
+    animation: none;
+  }
+}
+
+.gsSec.isBoard .gsTabs {
+  align-items: center;
+}
+
+.gsTabAct {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.gsTabAct:hover:not(:disabled) {
+  color: var(--accent-press);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.gsTabAct:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.gsTabAct.spin svg {
+  animation: gsSpin 0.9s linear infinite;
+}
+
+.gsSec.isBoard .gsList {
+  min-height: 404px;
+}
+
+.gsSec.isBoard {
+  background:
+    radial-gradient(130% 90% at 16% -18%, rgba(255, 45, 85, 0.11), rgba(255, 45, 85, 0) 62%),
+    linear-gradient(180deg, #fff2ed 0%, #fdf5f1 28%, rgba(253, 245, 241, 0.55) 62%, rgba(253, 245, 241, 0) 88%);
+}
+
+:root[data-theme='dark'] .gsSec.isBoard {
+  background:
+    radial-gradient(130% 90% at 16% -18%, rgba(255, 45, 85, 0.16), rgba(255, 45, 85, 0) 62%),
+    linear-gradient(180deg, rgba(255, 45, 85, 0.11) 0%, rgba(255, 255, 255, 0.035) 30%, rgba(255, 255, 255, 0) 88%);
+}
+
+.app.playing .topBar .gsSec.isBoard {
+  background:
+    radial-gradient(130% 90% at 16% -18%, rgba(255, 45, 85, 0.16), rgba(255, 45, 85, 0) 62%),
+    linear-gradient(180deg, rgba(255, 45, 85, 0.11) 0%, rgba(255, 255, 255, 0.035) 30%, rgba(255, 255, 255, 0) 88%);
+}
+
+.gsSec.isBoard {
+  background:
+    radial-gradient(120% 70% at 20% -6%, rgba(255, 45, 85, 0.09), rgba(255, 45, 85, 0) 58%),
+    linear-gradient(
+      180deg,
+      rgba(255, 242, 237, 0) 0%,
+      rgba(255, 242, 237, 0.92) 16%,
+      rgba(253, 245, 241, 0.6) 52%,
+      rgba(253, 245, 241, 0) 86%
+    );
+}
+
+:root[data-theme='dark'] .gsSec.isBoard, .app.playing .topBar .gsSec.isBoard {
+  background:
+    radial-gradient(120% 70% at 20% -6%, rgba(255, 45, 85, 0.14), rgba(255, 45, 85, 0) 58%),
+    linear-gradient(
+      180deg,
+      rgba(255, 45, 85, 0) 0%,
+      rgba(255, 45, 85, 0.1) 16%,
+      rgba(255, 255, 255, 0.03) 52%,
+      rgba(255, 255, 255, 0) 86%
+    );
+}
+
+.gsSecHead .gsSecAct {
+  margin-right: 0;
+  width: 24px;
+  height: 24px;
+}
+
+.gsSec.isBoard .gsTabs {
+  padding: 0 0 8px 4px;
+}
+
+.gsTabAct {
+  width: 24px;
+  height: 24px;
+}
+
+.gsSec.isBoard {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    #fff1ec 0%,
+    #fdf4f0 40%,
+    rgba(253, 245, 241, 0.55) 66%,
+    rgba(253, 245, 241, 0) 90%
+  );
+}
+
+.gsSec.isBoard::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -52px;
+  height: 52px;
+  background: linear-gradient(180deg, rgba(255, 241, 236, 0) 0%, rgba(255, 241, 236, 0.94) 100%);
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .gsSec.isBoard, .app.playing .topBar .gsSec.isBoard {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 45, 85, 0.13) 0%,
+    rgba(255, 45, 85, 0.07) 40%,
+    rgba(255, 255, 255, 0.025) 66%,
+    rgba(255, 255, 255, 0) 90%
+  );
+}
+
+:root[data-theme='dark'] .gsSec.isBoard::before, .app.playing .topBar .gsSec.isBoard::before {
+  background: linear-gradient(180deg, rgba(255, 45, 85, 0) 0%, rgba(255, 45, 85, 0.11) 100%);
+}
+
+.gsSec.isBoard::before {
+  top: -110px;
+  height: 110px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 241, 236, 0) 0%,
+    rgba(255, 241, 236, 0.16) 34%,
+    rgba(255, 241, 236, 0.4) 58%,
+    rgba(255, 241, 236, 0.68) 79%,
+    rgba(255, 241, 236, 0.9) 93%,
+    rgba(255, 241, 236, 1) 100%
+  );
+}
+
+:root[data-theme='dark'] .gsSec.isBoard::before, .app.playing .topBar .gsSec.isBoard::before {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 45, 85, 0) 0%,
+    rgba(255, 45, 85, 0.03) 34%,
+    rgba(255, 45, 85, 0.055) 58%,
+    rgba(255, 45, 85, 0.08) 79%,
+    rgba(255, 45, 85, 0.105) 93%,
+    rgba(255, 45, 85, 0.13) 100%
+  );
+}
+
+.gsSec.isBoard {
+  border-radius: 0;
+}
+
+.gsPanel {
+  isolation: isolate;
+}
+
+.gsSec.isBoard::before {
+  z-index: -1;
+}
+
+.gsPanel > .gsSec:not(.isBoard) {
+  position: relative;
+  z-index: 2;
+}
+
+.gsSec.isBoard::before {
+  top: -160px;
+  height: 160px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 241, 236, 0) 0%,
+    rgba(255, 241, 236, 0.05) 22%,
+    rgba(255, 241, 236, 0.12) 40%,
+    rgba(255, 241, 236, 0.24) 56%,
+    rgba(255, 241, 236, 0.42) 70%,
+    rgba(255, 241, 236, 0.63) 81%,
+    rgba(255, 241, 236, 0.82) 90%,
+    rgba(255, 241, 236, 0.95) 96%,
+    rgba(255, 241, 236, 1) 100%
+  );
+}
+
+:root[data-theme='dark'] .gsSec.isBoard::before, .app.playing .topBar .gsSec.isBoard::before {
+  top: -160px;
+  height: 160px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 45, 85, 0) 0%,
+    rgba(255, 45, 85, 0.008) 22%,
+    rgba(255, 45, 85, 0.02) 40%,
+    rgba(255, 45, 85, 0.038) 56%,
+    rgba(255, 45, 85, 0.058) 70%,
+    rgba(255, 45, 85, 0.082) 81%,
+    rgba(255, 45, 85, 0.104) 90%,
+    rgba(255, 45, 85, 0.122) 96%,
+    rgba(255, 45, 85, 0.13) 100%
+  );
+}
+
+.gsPanel, .gsPanel * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.gsPanel::-webkit-scrollbar, .gsPanel *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.gsPanel::-webkit-scrollbar-thumb, .gsPanel::-webkit-scrollbar-track, .gsPanel *::-webkit-scrollbar-thumb, .gsPanel *::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
+}
+
+.gsHeat.gsScore .gsSeason {
+  margin-left: 1px;
+  color: var(--text-3);
+  font-weight: 400;
+  font-size: 11.5px;
+}
+
+.gsMeta .gsSeason {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.gsHeat.gsScore {
+  min-width: 84px;
+  text-align: right;
+}
+
+.gsHeat.gsScore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.gsHeat.gsScore svg {
+  flex: none;
+  opacity: 0.9;
+}
+
+.gsHeat.gsScore svg {
+  opacity: 1;
+  margin-top: -0.5px;
+}
+
+.gsChips.gsCueGrid .gsChip {
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+  color: var(--text-2);
+}
+
+.gsChips.gsCueGrid .gsChip:hover {
+  background: transparent;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChip {
+  background: transparent;
+  color: var(--text-2);
+}
+
+.gsChips:not(.gsCueGrid) .gsChip:hover, .gsChips:not(.gsCueGrid) .gsChipWrap:hover .gsChip {
+  background: transparent;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+
+.gsChips.gsCueGrid .gsChip {
+  padding: 5px 13px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipWrap:hover .gsChipX {
+  opacity: 1;
+  color: var(--text-2);
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX:hover {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX svg {
+  width: 7px;
+  height: 7px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX svg {
+  width: 9px;
+  height: 9px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX svg path {
+  stroke-width: 1.7;
+}
+
+.gsChips:not(.gsCueGrid) .gsChip {
+  padding-right: 16px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipWrap:hover .gsChipX {
+  color: var(--text-3);
+}
+
+.gsChips:not(.gsCueGrid) .gsChip {
+  padding-right: 19px;
+}
+
+.gsChips:not(.gsCueGrid) .gsChipX svg path {
+  stroke-width: 1.5;
+}
+
+.gsChips.gsHistGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: start;
+}
+
+.gsChips.gsHistGrid .gsChip {
+  max-width: 100%;
+  width: auto;
+  text-align: left;
+}
+
+.gsChips.gsHistGrid .gsChipWrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.gsRank.r1 {
+  color: #e8991c;
+  font-weight: 800;
+  font-size: 13px;
+  text-shadow: 0 0 7px rgba(232, 153, 28, 0.45);
+}
+
+.gsRank.r2 {
+  color: #93a0b6;
+  font-weight: 800;
+  font-size: 12.5px;
+}
+
+.gsRank.r3 {
+  color: #c07a49;
+  font-weight: 800;
+  font-size: 12.5px;
+}
+
+.gsCardGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 9px;
+  align-items: start;
+}
+
+.gsCardGrid .gsEmpty {
+  grid-column: 1 / -1;
+}
+
+.gsCard {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.gsCardPic {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-hover);
+}
+
+.gsCardPic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 10px !important;
+}
+
+.gsCardPic::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 40px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+
+.gsNo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 10px 0 9px 0;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+}
+
+.gsNo.r1 {
+  background: #ff9931;
+}
+
+.gsNo.r2 {
+  background: #28cab8;
+}
+
+.gsNo.r3 {
+  background: #548dfa;
+}
+
+.gsCardTag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  border-radius: 4px;
+}
+
+.gsCardHeat {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  z-index: 2;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.gsCardTitle {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.gsCard:hover .gsCardTitle {
+  color: var(--accent);
+}
+
+.gsCardMeta {
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gsCardHeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.gsCardHeat svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.gsCardHeat {
+  gap: 1px;
+}
+
+.gsCardHeat {
+  gap: 0px;
+}
+
+.gsCardHeat {
+  gap: 1px;
+}
+
+.gsRank.top.r1 {
+  color: #ff9931;
+  text-shadow: none;
+}
+
+.gsRank.top.r2 {
+  color: #28cab8;
+}
+
+.gsRank.top.r3 {
+  color: #548dfa;
+}
+
+.gsField .gsGo {
+  animation: none !important;
+  opacity: 1;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.gsField .gsLead {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+.topBar .gsField, .topBar .tbMid .gsField {
+  padding-left: 13px !important;
+  gap: 7px !important;
+}
+
+.topBar .gsField .gsGo, .topBar .tbMid .gsField .gsGo {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.topBar .gsField .gsGo:hover, .topBar .tbMid .gsField .gsGo:hover {
+  color: var(--text);
+  opacity: 1;
+}
+
+:root[data-tint='1'] .app.playing .topBar.playBar .gsField, :root[data-tint='1'][data-theme='light'] .app.playing .topBar.playBar .gsField {
+  background: var(--bg-sunken) !important;
+  border-color: var(--line) !important;
+}

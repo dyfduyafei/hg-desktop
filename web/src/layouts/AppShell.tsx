@@ -9,6 +9,7 @@ import type { Route } from '../app/router'
 import { CatalogPage } from '../pages/CatalogPage'
 import { MinePage } from '../pages/MinePage'
 import { SeriesPage } from '../pages/SeriesPage'
+import { SearchPage } from '../pages/SearchPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import css from './AppShell.module.css'
 
@@ -45,6 +46,8 @@ function renderGroup(group: string) {
       return <CatalogPage group="downloads" title="下载" desc="已下载与进行中的任务" />
     case 'series':
       return <SeriesPage />
+    case 'search':
+      return <SearchPage />
     case 'mine':
       return <MinePage />
     case 'settings':

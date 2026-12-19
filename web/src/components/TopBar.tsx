@@ -4,6 +4,7 @@ import { useTheme } from '../app/themeStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
 import { img } from '../api'
 import { Icon } from './Icon'
+import { GlobalSearch } from './GlobalSearch'
 import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
 
@@ -73,23 +74,8 @@ export function TopBar() {
         <span className={css.name}>HG Desktop</span>
       </div>
 
-      {showSearch && (
-        <div className={css.search}>
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.2-3.2" />
-          </svg>
-          <input placeholder="搜索短剧、演员…" readOnly />
-        </div>
-      )}
+      {/* 中间栏：全局搜索（展开面板逻辑照搬旧工程） */}
+      <div className={css.searchSlot}>{showSearch ? <GlobalSearch /> : null}</div>
 
       <div className={css.actions}>
         <button type="button" className={css.iconBtn} onClick={() => navigate('/downloads')}>
