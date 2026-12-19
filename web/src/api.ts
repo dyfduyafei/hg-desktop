@@ -160,6 +160,8 @@ export type SeriesDetail = {
   cast?: string[]
   cast_label?: string
   subtitles?: string[]
+  /** 信息行（题材、演员、评分…）：演员行里有上游的 actor_ids，可换头像 */
+  rows?: { kind?: number; text?: string; schema?: string }[]
 }
 
 export type Episode = {
@@ -169,6 +171,37 @@ export type Episode = {
   title?: string
   cover_url?: string
   digg_count?: number
+}
+
+/** 整部剧的短评（scope=series），不是分集弹幕/分集评论 */
+export type CommentItem = {
+  id: string
+  text: string
+  user?: string
+  avatar?: string
+  likes?: number
+  replies?: number
+  created_at?: number
+  location?: string
+}
+
+export type CommentPage = {
+  items: CommentItem[]
+  cursor?: string
+  has_more?: boolean
+  total?: number
+  unavailable?: boolean
+  reason?: string
+}
+
+export type ActorInfo = {
+  id: string
+  name: string
+  avatar?: string
+  tags?: string[]
+  followers?: number
+  likes?: number
+  description?: string
 }
 
 export const api = {
@@ -203,6 +236,15 @@ export const api = {
     get<{ items: Episode[]; has_more?: boolean }>(`/api/series/${encodeURIComponent(id)}/episodes`),
   /** 相关推荐 */
   related: (id: string) => get<Paged<ListItem>>(`/api/series/${encodeURIComponent(id)}/related`),
+  /** 整剧剧评（分页） */
+  comments: (series: string, cursor = '', count = 8) =>
+    get<CommentPage>(
+      `/api/comments?series=${encodeURIComponent(series)}&episode=&scope=series` +
+        `&cursor=${encodeURIComponent(cursor)}&count=${count}`,
+    ),
+  /** 批量取演员头像/资料（要演员 id，从详情 rows 的 schema 里抠） */
+  actors: (ids: string[]) =>
+    get<{ items: ActorInfo[] }>(`/api/actors?ids=${encodeURIComponent(ids.join(','))}`),
   /** 关键词搜索结果 */
   search: (q: string, cursor = '') =>
     get<Paged<ListItem>>(`/api/search?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(cursor)}`),

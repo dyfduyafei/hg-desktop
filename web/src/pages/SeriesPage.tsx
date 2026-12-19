@@ -1,11 +1,52 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate, useRoute } from '../app/router'
-import { accountApi, api, img, type Episode, type ListItem, type SeriesDetail } from '../api'
+import {
+  accountApi,
+  api,
+  img,
+  type CommentItem,
+  type Episode,
+  type ListItem,
+  type SeriesDetail,
+} from '../api'
 import { PosterCard } from '../components/PosterCard'
 import css from './SeriesPage.module.css'
 
 /** 选集一次铺多少；超过就先给前 120 个，点「展开全部」再放完 */
 const EP_PAGE = 120
+
+/** 演员行里抠上游 actor_ids（有的剧给、有的只给名字，所以整块是尽力而为） */
+function actorIdsOf(rows?: { kind?: number; schema?: string }[]): string[] {
+  for (const row of rows ?? []) {
+    if (!row.schema) continue
+    let raw = row.schema
+    try {
+      raw = decodeURIComponent(raw)
+    } catch {
+      /* 解不开就按原串匹配 */
+    }
+    const m = raw.match(/"actor_ids"\s*:\s*\[([^\]]*)\]/)
+    if (!m) continue
+    const ids = m[1]
+      .split(',')
+      .map((v) => v.replace(/["'\s]/g, ''))
+      .filter(Boolean)
+    if (ids.length) return ids
+  }
+  return []
+}
+
+/** 剧评时间：刚刚 / N 分钟前 / N 天前 / M月D日 */
+function ago(ts?: number) {
+  if (!ts) return ''
+  const d = new Date(ts * 1000)
+  const diff = (Date.now() - d.getTime()) / 1000
+  if (diff < 60) return '刚刚'
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
+  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)} 天前`
+  return `${d.getMonth() + 1}月${d.getDate()}日`
+}
 
 function views(n?: number) {
   if (!n) return ''
@@ -28,6 +69,14 @@ export function SeriesPage() {
   const [err, setErr] = useState('')
   const [allEps, setAllEps] = useState(false)
   const [collected, setCollected] = useState<boolean | null>(null)
+  const [cast, setCast] = useState<{ name: string; avatar?: string }[]>([])
+  const [reviews, setReviews] = useState<CommentItem[]>([])
+  const [revTotal, setRevTotal] = useState(0)
+  const [revCursor, setRevCursor] = useState('')
+  const [revHasMore, setRevHasMore] = useState(false)
+  const [revBusy, setRevBusy] = useState(false)
+  const [revOpen, setRevOpen] = useState<Record<string, boolean>>({})
+  const [guess, setGuess] = useState<ListItem[]>([])
   const [busy, setBusy] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -41,21 +90,56 @@ export function SeriesPage() {
     setDetail(null)
     setEps([])
     setRelated([])
+    setCast([])
+    setReviews([])
+    setRevTotal(0)
+    setRevCursor('')
+    setRevHasMore(false)
+    setGuess([])
     // 换剧时回到顶部，别沿用上一部剧的滚动位置
     scrollRef.current?.scrollTo({ top: 0 })
 
     void (async () => {
       try {
-        const [d, e, r] = await Promise.all([
+        const [d, e, r, c, feed] = await Promise.all([
           api.series(id),
           api.episodes(id).catch(() => ({ items: [] as Episode[] })),
           api.related(id).catch(() => ({ items: [] as ListItem[] })),
+          api.comments(id, '', 8).catch(() => null),
+          api.discover().catch(() => ({ items: [] as ListItem[] })),
         ])
         if (!alive) return
         setDetail(d)
         setEps(e.items ?? [])
         setRelated((r.items ?? []).slice(0, 12))
+        setGuess((feed.items ?? []).filter((it) => it.id !== id).slice(0, 6))
+        if (c) {
+          setReviews(c.items ?? [])
+          setRevTotal(c.total ?? (c.items ?? []).length)
+          setRevCursor(c.cursor ?? '')
+          setRevHasMore(Boolean(c.has_more && c.cursor))
+        }
         setLoading(false)
+
+        // 演员头像：名字一定有，头像要看上游给不给 actor_ids
+        const names = (d.cast ?? []).map((n) => n.trim()).filter(Boolean)
+        const ids = actorIdsOf(d.rows)
+        let avatars: Record<string, string> = {}
+        if (ids.length) {
+          try {
+            const res = await api.actors(ids)
+            const byId = new Map((res.items ?? []).map((a) => [a.id, a]))
+            ids.forEach((aid, i) => {
+              const av = byId.get(aid)?.avatar
+              // 上游对没有头像的演员给同一张 /novel-static/ 占位图，用了反而像个 bug
+              if (av && !av.includes('/novel-static/') && names[i]) avatars[names[i]] = av
+            })
+          } catch {
+            avatars = {}
+          }
+        }
+        if (!alive) return
+        setCast(names.map((n) => ({ name: n, avatar: avatars[n] })))
       } catch (e) {
         if (!alive) return
         setErr(e instanceof Error ? e.message : String(e))
@@ -82,6 +166,25 @@ export function SeriesPage() {
   const shown = useMemo(() => (allEps ? eps : eps.slice(0, EP_PAGE)), [eps, allEps])
 
   const play = (n = 1) => navigate(`/play/${id}/${n}`)
+
+  const moreReviews = async () => {
+    if (revBusy || !revHasMore) return
+    setRevBusy(true)
+    try {
+      const page = await api.comments(id, revCursor, 20)
+      setReviews((prev) => {
+        const seen = new Set(prev.map((x) => x.id))
+        return [...prev, ...(page.items ?? []).filter((x) => !seen.has(x.id))]
+      })
+      setRevCursor(page.cursor ?? '')
+      setRevHasMore(Boolean(page.has_more && page.cursor))
+      if (page.total) setRevTotal(page.total)
+    } catch {
+      setRevHasMore(false)
+    } finally {
+      setRevBusy(false)
+    }
+  }
 
   const toggleCollect = async () => {
     if (collected === null || busy) return
@@ -179,6 +282,30 @@ export function SeriesPage() {
           </div>
         </section>
 
+        {/* 演员：名字来自详情，头像尽量用上游 actor_ids 补 */}
+        {cast.length > 0 && (
+          <section className={css.section}>
+            <div className={css.secHead}>
+              <h2 className={css.secTitle}>演员</h2>
+              <span className={css.secMeta}>{detail.cast_label || '主演'}</span>
+            </div>
+            <div className={css.castRow}>
+              {cast.map((c) => (
+                <div key={c.name} className={css.castItem}>
+                  <div className={css.castAva}>
+                    {c.avatar ? (
+                      <img src={img(c.avatar)} alt="" />
+                    ) : (
+                      <span>{c.name.slice(0, 1)}</span>
+                    )}
+                  </div>
+                  <span className={css.castName}>{c.name}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* 选集 */}
         {eps.length > 0 && (
           <section className={css.section}>
@@ -218,6 +345,79 @@ export function SeriesPage() {
                   subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
                   cover={img(it.cover_url)}
                   hue={(i * 37 + 200) % 360}
+                  onClick={() => navigate(`/series/${it.id}`)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+        {/* 剧评：整部剧的短评 */}
+        {(reviews.length > 0 || revTotal > 0) && (
+          <section className={css.section}>
+            <div className={css.secHead}>
+              <h2 className={css.secTitle}>剧评</h2>
+              {revTotal > 0 && <span className={css.secMeta}>{revTotal} 条</span>}
+            </div>
+            <div className={css.reviews}>
+              {reviews.map((c) => {
+                const long = (c.text ?? '').length > 120
+                const open = Boolean(revOpen[c.id])
+                return (
+                  <div key={c.id} className={css.review}>
+                    <div className={css.revAva}>
+                      {c.avatar ? (
+                        <img src={img(c.avatar)} alt="" />
+                      ) : (
+                        <span>{(c.user || '匿').slice(0, 1)}</span>
+                      )}
+                    </div>
+                    <div className={css.revMain}>
+                      <div className={css.revHead}>
+                        <span className={css.revUser}>{c.user || '匿名'}</span>
+                        <span className={css.revTime}>{ago(c.created_at)}</span>
+                      </div>
+                      <p className={long && !open ? `${css.revText} ${css.revClamp}` : css.revText}>
+                        {c.text}
+                      </p>
+                      {long && (
+                        <button
+                          className={css.revToggle}
+                          onClick={() => setRevOpen((prev) => ({ ...prev, [c.id]: !open }))}
+                        >
+                          {open ? '收起' : '展开'}
+                        </button>
+                      )}
+                      <div className={css.revMeta}>
+                        <span>赞 {c.likes || 0}</span>
+                        {c.replies ? <span>回复 {c.replies}</span> : null}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {revHasMore && (
+              <button className={css.moreBtn} disabled={revBusy} onClick={() => void moreReviews()}>
+                {revBusy ? '加载中…' : '查看更多剧评'}
+              </button>
+            )}
+          </section>
+        )}
+
+        {/* 猜你喜欢：首页推荐流里挑 6 部，剔掉当前这部 */}
+        {guess.length > 0 && (
+          <section className={css.section}>
+            <div className={css.secHead}>
+              <h2 className={css.secTitle}>猜你喜欢</h2>
+            </div>
+            <div className={css.grid}>
+              {guess.map((it, i) => (
+                <PosterCard
+                  key={`${it.id ?? it.title}-g${i}`}
+                  title={it.title}
+                  subtitle={it.episode_count ? `全${it.episode_count}集` : undefined}
+                  cover={img(it.cover_url)}
+                  hue={(i * 41 + 120) % 360}
                   onClick={() => navigate(`/series/${it.id}`)}
                 />
               ))}
