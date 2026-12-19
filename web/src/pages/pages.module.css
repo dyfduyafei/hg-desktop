@@ -391,35 +391,56 @@
   background: var(--bg-sunken);
 }
 
-/* ===== 设置页 · 在线更新 ===== */
-.updBadge {
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-style: normal;
-  color: var(--accent);
-  background: var(--accent-soft);
+/* ===== 设置页 · 关于 / 在线更新（照旧工程） ===== */
+.verRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
-.updTrack {
-  width: 240px;
-  height: 4px;
-  margin-top: 8px;
-  border-radius: 2px;
-  overflow: hidden;
+.verPill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1;
+  color: var(--text-3);
   background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  user-select: none;
 }
-.updBar {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transition: width 0.3s ease;
+.updState {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.updErr {
+  color: var(--accent);
 }
 .updActs {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.updLogLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.updLogLink:hover {
+  color: var(--text);
+}
+.updLogLink svg {
+  width: 13px;
+  height: 13px;
 }
 .updBtn {
   padding: 6px 14px;
@@ -436,11 +457,110 @@
   opacity: 0.6;
   cursor: default;
 }
-.updGo {
-  color: #fff;
-  background: var(--accent);
+
+/* 开 / 关 分段（旧工程 .seg） */
+.seg {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
 }
-.updGo:hover {
-  background: var(--accent);
-  filter: brightness(1.06);
+.seg button {
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.segOn {
+  color: var(--text) !important;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+/* 更新日志弹窗 */
+.logMask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.42);
+}
+.logDlg {
+  width: 560px;
+  max-width: calc(100vw - 48px);
+  max-height: min(74vh, 720px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+.logHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.logTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+.logSub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.logX {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.logX:hover {
+  color: var(--text);
+  background: var(--bg-sunken);
+}
+.logX svg {
+  width: 14px;
+  height: 14px;
+}
+.logBody {
+  padding: 14px 20px 20px;
+  overflow: auto;
+}
+.logSec + .logSec {
+  margin-top: 14px;
+}
+.logSecT {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.9;
+}
+.logSec ul {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.logSec li {
+  margin: 3px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.logNotes {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+  white-space: pre-wrap;
 }

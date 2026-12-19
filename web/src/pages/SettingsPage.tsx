@@ -11,6 +11,7 @@ import {
   readLastCheck,
   setAutoCheck,
   type UpdateInfo,
+  type UpdateRecord,
 } from '../app/update'
 import css from './pages.module.css'
 
@@ -52,103 +53,199 @@ function Row({ title, sub, control }: { title: string; sub?: string; control: Re
   )
 }
 
-/** 关于区的更新状态机：没查 / 正在查 / 最新 / 有新版本 / 出错 / 正在下载 */
-type UpdPhase = 'idle' | 'checking' | 'latest' | 'available' | 'error' | 'downloading'
-
-function UpdateRow() {
-  const [phase, setPhase] = useState<UpdPhase>('idle')
+/**
+ * 关于 / 更新（照旧工程的做法）：标题行里塞「名字 + 版本胶囊 + 状态文字」，
+ * 右侧三个动作：查看更新日志 / 下载并安装 / 检查更新；
+ * 错误和下载进度另起一行，不挤状态文字。
+ */
+function AboutGroup() {
   const [info, setInfo] = useState<UpdateInfo | null>(null)
-  const [percent, setPercent] = useState(0)
+  const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [last, setLast] = useState(readLastCheck())
+  const [prog, setProg] = useState('')
+  const [last, setLast] = useState<UpdateRecord | null>(() => readLastCheck())
+  const [auto, setAuto] = useState(() => autoCheckOn())
+  const [logOpen, setLogOpen] = useState(false)
 
-  // 打开设置页时把静默检查的结果接上，别让用户以为没查过
+  // 打开设置时接上启动静默检查的结果，别让人以为没查过
   useEffect(() => {
     const rec = readLastCheck()
     if (!rec) return
     setLast(rec)
-    if (rec.state === 'available' && rec.version) {
-      setPhase('available')
+    if (rec.state === 'available') {
       setInfo({ available: true, current: BUILD_VERSION, version: rec.version, notes: rec.notes })
-    } else if (rec.state === 'latest') {
-      setPhase('latest')
     }
   }, [])
 
-  const busy = phase === 'checking' || phase === 'downloading'
+  useEffect(() => {
+    if (!logOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLogOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [logOpen])
+
+  const stateText = (() => {
+    if (info) {
+      if (info.available) return `发现新版本 ${info.version}`
+      return '已是最新'
+    }
+    if (err) return '检查失败'
+    if (!last) return '还没检查过'
+    if (last.state === 'available') return `上次检查发现 ${last.version}（${formatAgo(last.at)}）`
+    if (last.state === 'latest') return `已是最新版本（${formatAgo(last.at)}检查）`
+    return `上次检查失败：${last.error || '未知原因'}`
+  })()
 
   const doCheck = async () => {
     if (busy) return
     if (!isDesktop()) {
-      setPhase('error')
-      setErr('浏览器预览里查不了更新，请在客户端里点')
+      setErr('浏览器预览里查不了更新，请在客户端里操作')
       return
     }
-    setPhase('checking')
+    setBusy(true)
     setErr('')
+    setInfo(null)
+    setProg('')
     try {
-      const r = await checkUpdate()
-      setInfo(r)
-      setLast(readLastCheck())
-      setPhase(r.available ? 'available' : 'latest')
+      setInfo(await checkUpdate())
     } catch (e) {
-      setErr(String((e as Error)?.message || e))
-      setPhase('error')
+      setErr(String((e as Error)?.message || e).replace(/^Error:\s*/, ''))
+    } finally {
       setLast(readLastCheck())
+      setBusy(false)
     }
   }
 
   const doInstall = async () => {
     if (busy) return
-    setPhase('downloading')
-    setPercent(0)
+    setBusy(true)
+    setErr('')
+    setProg('准备下载…')
     try {
-      await installUpdate((p) => setPercent(p.installed ? 100 : p.percent))
+      await installUpdate((p) => {
+        if (p.installed) {
+          setProg('安装完成，正在重启…')
+          return
+        }
+        if (p.percent) setProg(`下载中 ${p.percent}%`)
+      })
     } catch (e) {
-      setErr(String((e as Error)?.message || e))
-      setPhase('error')
+      setErr(String((e as Error)?.message || e).replace(/^Error:\s*/, ''))
+      setProg('')
+      setBusy(false)
     }
   }
 
-  const sub =
-    phase === 'checking'
-      ? '正在查询 GitHub 上的最新版本…'
-      : phase === 'downloading'
-        ? `正在下载并安装 ${info?.version ?? ''} · ${percent}%`
-        : phase === 'available'
-          ? `发现新版本 ${info?.version}，当前 ${info?.current ?? BUILD_VERSION}`
-          : phase === 'latest'
-            ? `当前 ${info?.current ?? BUILD_VERSION} · 已是最新`
-            : phase === 'error'
-              ? err || '检查失败'
-              : `当前 ${BUILD_VERSION}${last ? ` · ${formatAgo(last.at)}检查过` : ''}`
-
   return (
-    <div className={css.row}>
-      <div style={{ minWidth: 0 }}>
-        <div className={css.rowTitle}>
-          HG Desktop
-          {info?.available && <span className={css.updBadge}>新版本</span>}
-        </div>
-        <div className={css.rowSub}>{sub}</div>
-        {(phase === 'downloading' || (phase === 'available' && percent > 0)) && (
-          <div className={css.updTrack}>
-            <div className={css.updBar} style={{ width: `${Math.max(2, percent)}%` }} />
+    <>
+      <div className={css.groupTitle}>关于</div>
+      <div className={css.group}>
+        <div className={css.row}>
+          <div style={{ minWidth: 0 }}>
+            <div className={`${css.rowTitle} ${css.verRow}`}>
+              <span>HG Desktop</span>
+              <span className={css.verPill}>v{BUILD_VERSION}</span>
+              <span className={css.updState}>{stateText}</span>
+            </div>
+            {err ? <div className={`${css.rowSub} ${css.updErr}`}>{err}</div> : null}
+            {prog ? <div className={css.rowSub}>{prog}</div> : null}
           </div>
-        )}
+          <div className={css.updActs}>
+            <button className={css.updLogLink} onClick={() => setLogOpen(true)}>
+              查看更新日志
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden>
+                <path
+                  d="m9.5 5.5 6.5 6.5-6.5 6.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            {info?.available ? (
+              <button className={css.updBtn} onClick={() => void doInstall()} disabled={busy}>
+                下载并安装 {info.version}
+              </button>
+            ) : null}
+            <button className={css.updBtn} onClick={() => void doCheck()} disabled={busy}>
+              {busy ? '检查中…' : '检查更新'}
+            </button>
+          </div>
+        </div>
+
+        <Row
+          title="自动检查更新"
+          sub="启动 5 秒后静默查一次，只提示不自动装"
+          control={
+            <div className={css.seg}>
+              <button
+                className={auto ? css.segOn : ''}
+                onClick={() => {
+                  setAuto(true)
+                  setAutoCheck(true)
+                }}
+              >
+                开
+              </button>
+              <button
+                className={!auto ? css.segOn : ''}
+                onClick={() => {
+                  setAuto(false)
+                  setAutoCheck(false)
+                }}
+              >
+                关
+              </button>
+            </div>
+          }
+        />
       </div>
-      <div className={css.updActs}>
-        <button className={css.updBtn} onClick={doCheck} disabled={busy}>
-          {phase === 'checking' ? '检查中…' : '检查更新'}
-        </button>
-        {phase === 'available' && (
-          <button className={`${css.updBtn} ${css.updGo}`} onClick={doInstall}>
-            立即更新
-          </button>
-        )}
-        {phase === 'downloading' && <span className={css.rowSub}>{percent}%</span>}
-      </div>
-    </div>
+
+      {logOpen ? (
+        <div className={css.logMask} onClick={() => setLogOpen(false)}>
+          <div className={css.logDlg} onClick={(e) => e.stopPropagation()} role="dialog">
+            <div className={css.logHead}>
+              <div>
+                <div className={css.logTitle}>更新日志</div>
+                <div className={css.logSub}>
+                  当前 v{BUILD_VERSION}
+                  {info?.available ? ` · 可更新到 v${info.version}` : ''}
+                </div>
+              </div>
+              <button className={css.logX} onClick={() => setLogOpen(false)} aria-label="关闭">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <path
+                    d="M6.6 6.6 17.4 17.4M17.4 6.6 6.6 17.4"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+            <div className={css.logBody}>
+              {info?.available && info.notes ? (
+                <div className={css.logSec}>
+                  <div className={css.logSecT}>新版本 v{info.version} 更新日志</div>
+                  <div className={css.logNotes}>{info.notes}</div>
+                </div>
+              ) : null}
+              <div className={css.logSec}>
+                <div className={css.logSecT}>本版本 v{BUILD_VERSION}</div>
+                <ul>
+                  <li>排行榜行按红果 App 重做：封面名次角标、热评、预告条与预约</li>
+                  <li>评论与剧评支持字节系表情</li>
+                  <li>接入在线更新：查新版本、下载安装、装完自动重启</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -156,7 +253,6 @@ function UpdateRow() {
 export function SettingsPage() {
   useRefreshNonce('settings')
   const { theme, toggle } = useTheme()
-  const [autoCheck, setAuto] = useState(autoCheckOn())
 
   return (
     <div className={css.page}>
@@ -187,23 +283,7 @@ export function SettingsPage() {
             <Row title="下载海报与剧集信息" sub="生成 poster.jpg 与 tvshow.nfo" control={<Switch defaultOn />} />
           </div>
 
-          <div className={css.groupTitle}>更新</div>
-          <div className={css.group}>
-            <UpdateRow />
-            <Row
-              title="启动时自动检查更新"
-              sub="只查有没有新版本，不会自己下载或安装"
-              control={
-                <Switch
-                  on={autoCheck}
-                  onChange={(v) => {
-                    setAuto(v)
-                    setAutoCheck(v)
-                  }}
-                />
-              }
-            />
-          </div>
+          <AboutGroup />
         </div>
       </div>
     </div>
