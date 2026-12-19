@@ -9,11 +9,12 @@ import {
   type ListItem,
   type SeriesDetail,
 } from '../api'
+import { avatarsByActorName } from '../app/actorIndex'
 import { PosterCard } from '../components/PosterCard'
 import css from './SeriesPage.module.css'
 
-/** 选集一次铺多少；超过就先给前 120 个，点「展开全部」再放完 */
-const EP_PAGE = 120
+/** 选集按旧工程的口径分组：每 50 集一组，标签是「1-50」这种区间 */
+const EP_GROUP = 50
 
 /** 演员行里抠上游 actor_ids（有的剧给、有的只给名字，所以整块是尽力而为） */
 function actorIdsOf(rows?: { kind?: number; schema?: string }[]): string[] {
@@ -67,7 +68,7 @@ export function SeriesPage() {
   const [related, setRelated] = useState<ListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
-  const [allEps, setAllEps] = useState(false)
+  const [epGroup, setEpGroup] = useState(0)
   const [collected, setCollected] = useState<boolean | null>(null)
   const [cast, setCast] = useState<{ name: string; avatar?: string }[]>([])
   const [reviews, setReviews] = useState<CommentItem[]>([])
@@ -87,7 +88,7 @@ export function SeriesPage() {
     let alive = true
     setLoading(true)
     setErr('')
-    setAllEps(false)
+    setEpGroup(0)
     setCollected(null)
     setDetail(null)
     setEps([])
@@ -124,25 +125,36 @@ export function SeriesPage() {
         }
         setLoading(false)
 
-        // 演员头像：名字一定有，头像要看上游给不给 actor_ids
+        // 演员头像两条路（跟旧工程一样）：
+        // 1) 详情 rows 里有 actor_ids → 批量问 /api/actors 拿头像；
+        // 2) 没有 id 就按名字搜人（上游会把演员本人作为一条搜索结果给出来），再换头像。
         const names = (d.cast ?? []).map((n) => n.trim()).filter(Boolean)
         const ids = actorIdsOf(d.rows)
-        let avatars: Record<string, string> = {}
+        // 上游对没有头像的演员会给同一张 /novel-static/ 占位图，用了反而像 bug
+        const clean = (av?: string) => (av && !av.includes('/novel-static/') ? av : undefined)
+        const byName: Record<string, string> = {}
         if (ids.length) {
           try {
             const res = await api.actors(ids)
             const byId = new Map((res.items ?? []).map((a) => [a.id, a]))
             ids.forEach((aid, i) => {
-              const av = byId.get(aid)?.avatar
-              // 上游对没有头像的演员给同一张 /novel-static/ 占位图，用了反而像个 bug
-              if (av && !av.includes('/novel-static/') && names[i]) avatars[names[i]] = av
+              const av = clean(byId.get(aid)?.avatar)
+              if (av && names[i]) byName[names[i]] = av
             })
           } catch {
-            avatars = {}
+            /* 拿不到就走演员榜兜底 */
+          }
+        }
+        if (names.some((n) => !byName[n])) {
+          try {
+            const byNameHit = await avatarsByActorName(names.filter((n) => !byName[n]))
+            for (const [n, av] of byNameHit) if (!byName[n]) byName[n] = av
+          } catch {
+            /* 取不到就只显示首字头像 */
           }
         }
         if (!alive) return
-        setCast(names.map((n) => ({ name: n, avatar: avatars[n] })))
+        setCast(names.map((n) => ({ name: n, avatar: byName[n] })))
       } catch (e) {
         if (!alive) return
         setErr(e instanceof Error ? e.message : String(e))
@@ -166,7 +178,24 @@ export function SeriesPage() {
     }
   }, [id])
 
-  const shown = useMemo(() => (allEps ? eps : eps.slice(0, EP_PAGE)), [eps, allEps])
+  // 选集分组：50 集一组，标签「1-50」「51-100」…（跟旧工程一致）
+  const epGroups = useMemo(() => {
+    const out: { label: string; start: number; items: typeof eps }[] = []
+    for (let i = 0; i < eps.length; i += EP_GROUP) {
+      out.push({
+        label: `${i + 1}-${Math.min(i + EP_GROUP, eps.length)}`,
+        start: i,
+        items: eps.slice(i, i + EP_GROUP),
+      })
+    }
+    return out
+  }, [eps])
+  // 换剧时把分组复位；数据变短（比如切到只有 60 集的剧）时也别卡在空分组上
+  useEffect(() => {
+    setEpGroup(0)
+  }, [id])
+  const curGroup = epGroups[epGroup] ?? epGroups[0]
+  const shown = curGroup?.items ?? eps
 
   const play = (n = 1) => navigate(`/play/${id}/${n}`)
 
@@ -337,6 +366,20 @@ export function SeriesPage() {
                   <h2 className={css.secTitle}>选集</h2>
                   <span className={css.secMeta}>共 {eps.length} 集</span>
                 </div>
+                {epGroups.length > 1 && (
+                  <div className={css.epGroups}>
+                    {epGroups.map((g, gi) => (
+                      <button
+                        key={g.label}
+                        className={gi === epGroup ? `${css.epGroup} ${css.epGroupOn}` : css.epGroup}
+                        onMouseEnter={() => setEpGroup(gi)}
+                        onClick={() => setEpGroup(gi)}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className={css.epGrid}>
                   {shown.map((ep) => (
                     <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
@@ -347,11 +390,6 @@ export function SeriesPage() {
                     </button>
                   ))}
                 </div>
-                {!allEps && eps.length > EP_PAGE && (
-                  <button className={css.moreBtn} onClick={() => setAllEps(true)}>
-                    展开全部 {eps.length} 集
-                  </button>
-                )}
               </section>
             ) : (
               <p className={css.state}>剧集还没上线，上线后会出现在这里</p>

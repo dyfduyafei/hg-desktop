@@ -102,6 +102,10 @@ export type RankBoard = { id: string; name: string; history?: RankPeriod[] }
 export type RankContent = { id: string; name: string; boards?: RankBoard[] }
 export type RankItem = ListItem & {
   position?: number
+  /** 演员榜的行：只有演员名、账号 id 和头像，没有剧集字段 */
+  actor?: string
+  user_id?: string
+  avatar_url?: string
   right_text?: string
   actors?: string[]
   hot_comment?: string
