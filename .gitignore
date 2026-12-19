@@ -4,3 +4,5 @@ src-tauri/target/
 src-tauri/gen/
 .DS_Store
 *.log
+# 内核 sidecar 是预编译产物（Go 源码在旧工程里），CI 打包要用，所以进仓库
+!src-tauri/binaries/

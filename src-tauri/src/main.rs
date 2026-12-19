@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{LogicalPosition, Manager};
+use tauri_plugin_updater::UpdaterExt;
 
 /// 拖动起点：(窗口左上角 x, y, 光标 x, y)，全部为逻辑点。
 ///
@@ -110,8 +111,112 @@ fn core_url(state: tauri::State<'_, CoreState>) -> Option<String> {
     state.0.lock().unwrap().clone()
 }
 
+/// 没显式给地址时用的默认更新源（GitHub Release 里 CI 生成的 latest.json）
+const DEFAULT_UPDATE_URL: &str =
+    "https://github.com/dyfduyafei/hg-desktop/releases/latest/download/latest.json";
+
+#[derive(serde::Serialize)]
+struct UpdateInfo {
+    available: bool,
+    current: String,
+    version: Option<String>,
+    notes: Option<String>,
+}
+
+/// 下载进度：已下字节、总字节、是否装完
+#[derive(Default)]
+struct UpdateState(Mutex<(u64, u64, bool)>);
+
+fn update_endpoint(endpoint: Option<String>) -> Result<url::Url, String> {
+    let raw = endpoint
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| DEFAULT_UPDATE_URL.to_string());
+    url::Url::parse(&raw).map_err(|e| format!("更新地址不合法：{e}"))
+}
+
+/// 查一下有没有新版本（只查不装）
+#[tauri::command]
+async fn update_check(
+    app: tauri::AppHandle,
+    endpoint: Option<String>,
+) -> Result<UpdateInfo, String> {
+    let url = update_endpoint(endpoint)?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| format!("{e}"))?
+        .build()
+        .map_err(|e| format!("{e}"))?;
+    let current = app.package_info().version.to_string();
+    match updater.check().await {
+        Ok(Some(u)) => Ok(UpdateInfo {
+            available: true,
+            current,
+            version: Some(u.version.clone()),
+            notes: u.body.clone(),
+        }),
+        Ok(None) => Ok(UpdateInfo {
+            available: false,
+            current,
+            version: None,
+            notes: None,
+        }),
+        Err(e) => Err(format!("{e}")),
+    }
+}
+
+/// 下载并替换，装完自动重启；进度写进 UpdateState，前端轮询 update_progress
+#[tauri::command]
+async fn update_install(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+    endpoint: Option<String>,
+) -> Result<(), String> {
+    let url = update_endpoint(endpoint)?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| format!("{e}"))?
+        .build()
+        .map_err(|e| format!("{e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("{e}"))?
+        .ok_or_else(|| "已经是最新版本".to_string())?;
+
+    let prog = &state.0;
+    update
+        .download_and_install(
+            |chunk, total| {
+                if let Ok(mut g) = prog.lock() {
+                    g.0 += chunk as u64;
+                    g.1 = total.unwrap_or(0) as u64;
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| format!("{e}"))?;
+
+    if let Ok(mut g) = prog.lock() {
+        g.2 = true;
+    }
+    app.restart();
+}
+
+/// 进度查询：(已下, 总大小, 是否装完)
+#[tauri::command]
+fn update_progress(state: tauri::State<'_, UpdateState>) -> (u64, u64, bool) {
+    *state.0.lock().unwrap()
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .manage(UpdateState::default())
         .manage(DragState::default())
         .manage(CoreState::default())
         .setup(|app| {
@@ -132,7 +237,15 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![drag_begin, drag_move, drag_end, core_url])
+        .invoke_handler(tauri::generate_handler![
+            drag_begin,
+            drag_move,
+            drag_end,
+            core_url,
+            update_check,
+            update_install,
+            update_progress
+        ])
         .run(tauri::generate_context!())
         .expect("error while running HG Desktop");
 }

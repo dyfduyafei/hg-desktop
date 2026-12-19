@@ -1,6 +1,6 @@
 [package]
 name = "hg-desktop"
-version = "0.2.0"
+version = "0.1.5"
 description = "HG Desktop · 桌面端短剧播放器（重做版）"
 edition = "2021"
 rust-version = "1.77"
@@ -10,6 +10,10 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# 在线更新：updater 负责查版本/下载替换，process 负责装完重启
+tauri-plugin-updater = { version = "2", features = ["rustls-tls"] }
+tauri-plugin-process = "2"
+url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

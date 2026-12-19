@@ -390,3 +390,57 @@
   color: var(--text-2);
   background: var(--bg-sunken);
 }
+
+/* ===== 设置页 · 在线更新 ===== */
+.updBadge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-style: normal;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.updTrack {
+  width: 240px;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--bg-sunken);
+}
+.updBar {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.updActs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.updBtn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg-sunken);
+  white-space: nowrap;
+}
+.updBtn:hover {
+  background: var(--bg-hover);
+}
+.updBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.updGo {
+  color: #fff;
+  background: var(--accent);
+}
+.updGo:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
