@@ -37,12 +37,9 @@ jobs:
           npm ci
           npm --prefix web ci
 
-      - name: 放内核 sidecar
-        # externalBin 需要 target 前缀的文件名；内核是本地编译的 Go 产物，放进来一起打
-        run: |
-          mkdir -p src-tauri/binaries
-          cp core/hongguo-core src-tauri/binaries/hongguo-core-aarch64-apple-darwin
-          chmod +x src-tauri/binaries/hongguo-core-aarch64-apple-darwin
+      - name: 确认内核 sidecar 就位
+        # 内核是预编译的 Go 产物，已跟仓库一起提交（src-tauri/binaries），这里只做存在性检查
+        run: test -x src-tauri/binaries/hongguo-core-aarch64-apple-darwin
 
       - uses: tauri-apps/tauri-action@v0
         env:
