@@ -187,6 +187,10 @@ async fn update_install(
         .ok_or_else(|| "已经是最新版本".to_string())?;
 
     let prog = &state.0;
+    // 每次安装前归零，避免上次失败/重试留下的字节数和 installed 标记污染进度
+    if let Ok(mut g) = prog.lock() {
+        *g = (0, 0, false);
+    }
     update
         .download_and_install(
             |chunk, total| {
