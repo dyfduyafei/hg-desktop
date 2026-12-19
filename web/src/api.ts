@@ -246,6 +246,11 @@ export const api = {
       `/api/comments?series=${encodeURIComponent(series)}&episode=&scope=series` +
         `&cursor=${encodeURIComponent(cursor)}&count=${count}`,
     ),
+  /** 演员主页的作品列表（用来核对同名演员是谁） */
+  actorWorks: (userId: string, cursor = '') =>
+    get<{ items: { id?: string; title?: string; cover_url?: string }[]; cursor?: string; has_more?: boolean }>(
+      `/api/actor/works?user_id=${encodeURIComponent(userId)}&cursor=${encodeURIComponent(cursor)}`,
+    ),
   /** 批量取演员头像/资料（要演员 id，从详情 rows 的 schema 里抠） */
   actors: (ids: string[]) =>
     get<{ items: ActorInfo[] }>(`/api/actors?ids=${encodeURIComponent(ids.join(','))}`),

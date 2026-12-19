@@ -138,8 +138,11 @@ export function SeriesPage() {
             const res = await api.actors(ids)
             const byId = new Map((res.items ?? []).map((a) => [a.id, a]))
             ids.forEach((aid, i) => {
-              const av = clean(byId.get(aid)?.avatar)
-              if (av && names[i]) byName[names[i]] = av
+              const hit = byId.get(aid)
+              const av = clean(hit?.avatar)
+              // 有些剧的 actor_ids 是没资料的占位号（名字是「用户76759999」这种），不能当真
+              if (!av || !names[i] || /^用户\d+$/.test(hit?.name ?? '')) return
+              byName[names[i]] = av
             })
           } catch {
             /* 拿不到就走演员榜兜底 */
@@ -147,7 +150,11 @@ export function SeriesPage() {
         }
         if (names.some((n) => !byName[n])) {
           try {
-            const byNameHit = await avatarsByActorName(names.filter((n) => !byName[n]))
+            const byNameHit = await avatarsByActorName(
+              names.filter((n) => !byName[n]),
+              id,
+              d.title ?? '',
+            )
             for (const [n, av] of byNameHit) if (!byName[n]) byName[n] = av
           } catch {
             /* 取不到就只显示首字头像 */
