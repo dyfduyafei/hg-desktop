@@ -319,8 +319,12 @@ export type MineItem = {
   title: string
   cover?: string
   sub?: string
+  /** 历史/收藏：看到第几集（1 起，0 表示还没看过），以及总集数 */
   episode?: number
   episode_cnt?: number
+  /** 历史：最近一次观看时间（unix 秒）与这一集的播放位置（毫秒） */
+  watched_at?: number
+  position_ms?: number
   /** 分类：real / cartoon / ai / unknown（历史只给 ai 标记，其余靠 /api/mine/kinds 回查） */
   kind?: string
   /** 预约项才有：料定档期（unix 秒）、期待数文案、是否已上线 */
@@ -336,6 +340,9 @@ export type MineList = {
   has_more?: boolean
   cursor?: string
   total?: number
+  /** 预约才有：已上线 / 待上线两组的真实总数 */
+  online_total?: number
+  offline_total?: number
   logged_in?: boolean
   reason?: string
 }
@@ -363,7 +370,11 @@ export const accountApi = {
   history: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/history?count=${count}&cursor=${encodeURIComponent(cursor)}`),
   collect: () => get<MineList>('/api/mine/collect'),
-  reserve: () => get<MineList>('/api/mine/reserve'),
+  /** 预约：online=true 只取已上线的，false 只取待上线的 */
+  reserve: (online = false, cursor = '') =>
+    get<MineList>(
+      `/api/mine/reserve?online=${online ? 1 : 0}&cursor=${encodeURIComponent(cursor)}`,
+    ),
   /** 批量问分类（真人剧 / 漫剧 / AI剧）：上游不直接给，靠详情里的表头推断 */
   mineKinds: (ids: string[]) =>
     get<{ kinds: Record<string, string> }>(

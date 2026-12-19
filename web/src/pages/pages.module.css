@@ -120,6 +120,47 @@
   padding: 20px var(--content-pad-x) 28px var(--content-pad-l);
 }
 
+/* 预约二级筛选：比一级 tab 轻，淡橙底 + 橙字，不跟上面一排抢眼 */
+.subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -6px 0 16px;
+}
+.sub {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.sub:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.subOn,
+.subOn:hover {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+.sub em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  min-width: 8px;
+  text-align: center;
+}
+.subOn em {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
 /* ===== 设置页 ===== */
 .settingsWrap {
   max-width: 720px;

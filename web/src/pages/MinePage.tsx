@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PosterCard } from '../components/PosterCard'
 import { Icon } from '../components/Icon'
 import { MINE_TABS } from '../app/nav'
@@ -8,11 +8,18 @@ import { isLoggedIn, useAccount } from '../app/accountStore'
 import { accountApi, img, type MineItem, type MineList } from '../api'
 import css from './pages.module.css'
 
+/** 二级筛选：只有预约分「已上线 / 待上线」，两组是上游分开的接口 */
+const RESERVE_SUBS = [
+  { key: 'online', label: '已上线' },
+  { key: 'offline', label: '待上线' },
+] as const
+type ReserveSub = (typeof RESERVE_SUBS)[number]['key']
+
 /** 已经接上真实数据的三个 tab（点赞、追剧先不做） */
-const FETCHERS: Record<string, (cursor: string) => Promise<MineList>> = {
+const FETCHERS: Record<string, (cursor: string, sub: ReserveSub) => Promise<MineList>> = {
   history: (cursor) => accountApi.history(cursor),
   fav: () => accountApi.collect(),
-  reserve: () => accountApi.reserve(),
+  reserve: (cursor, sub) => accountApi.reserve(sub === 'online', cursor),
 }
 
 const EMPTY_TEXT: Record<string, string> = {
@@ -27,6 +34,33 @@ const EMPTY_TEXT: Record<string, string> = {
 function dayText(ts: number): string {
   const d = new Date(ts * 1000)
   return `${d.getMonth() + 1}月${d.getDate()}日`
+}
+
+/** 观看时间：刚刚 / 12 分钟前 / 3 小时前 / 2 天前（旧工程 ago 同款） */
+function agoText(ts?: number): string {
+  if (!ts) return ''
+  const m = Math.floor((Date.now() - ts * 1000) / 60000)
+  if (m < 1) return '刚刚'
+  if (m < 60) return `${m} 分钟前`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} 小时前`
+  return `${Math.floor(h / 24)} 天前`
+}
+
+/** 历史副标题：第几集 / 共几集；没看过就只报总集数 */
+function epText(it: MineItem): string {
+  const n = it.episode ?? 0
+  const c = it.episode_cnt ?? 0
+  if (n > 0) return c > 0 ? `${n}集/${c}集` : `${n}集`
+  return c > 0 ? `共${c}集` : (it.sub ?? '')
+}
+
+/** 历史进度：按集数比例，封面底部一条细线 */
+function epProgress(it: MineItem): number | undefined {
+  const n = it.episode ?? 0
+  const c = it.episode_cnt ?? 0
+  if (n <= 0 || c <= 0) return undefined
+  return Math.min(1, n / c)
 }
 
 /** 上游给的档期有一半已经过期，还写「预计」会显得假，过期的直接标待定 */
@@ -53,6 +87,15 @@ export function MinePage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState('')
+  /** 预约分组：已上线 / 待上线（各是一份独立列表） */
+  const [sub, setSub] = useState<ReserveSub>('online')
+  /** 自动落组只做一次：用户自己点「已上线」时不许再把他弹回去 */
+  const autoSubbed = useRef(false)
+  /** 预约两组的总数，上游在首屏给的 */
+  const [resvTotal, setResvTotal] = useState<{ online: number; offline: number }>({
+    online: 0,
+    offline: 0,
+  })
   /** series_id → real / cartoon / ai / unknown（上游不给，得按 id 回查） */
   const [kindOf, setKindOf] = useState<Record<string, string>>({})
 
@@ -65,7 +108,7 @@ export function MinePage() {
   }
 
   const load = useCallback(
-    async (key: string, next: string, replace: boolean) => {
+    async (key: string, next: string, replace: boolean, group: ReserveSub) => {
       const fetcher = FETCHERS[key]
       if (!fetcher) {
         setItems([])
@@ -74,12 +117,22 @@ export function MinePage() {
       }
       setLoading(true)
       try {
-        const page = await fetcher(next)
+        const page = await fetcher(next, group)
         const list = page.items ?? []
         setItems((prev) => (replace ? list : [...prev, ...list]))
         setCursor(page.cursor ?? '')
         setHasMore(Boolean(page.has_more) && Boolean(page.cursor))
         setReason(page.reason ?? '')
+        if (typeof page.online_total === 'number' || typeof page.offline_total === 'number') {
+          const online = page.online_total ?? 0
+          const offline = page.offline_total ?? 0
+          setResvTotal({ online, offline })
+          // 默认落在「已上线」，但这个账号通常是空的：只要待上线有货就自动落过去
+          if (!autoSubbed.current && key === 'reserve' && online === 0 && offline > 0) {
+            autoSubbed.current = true
+            setSub('offline')
+          }
+        }
       } catch (e) {
         setReason(e instanceof Error ? e.message : String(e))
       } finally {
@@ -89,13 +142,14 @@ export function MinePage() {
     [],
   )
 
-  // 切 tab / 重新点导航 / 登录态变化都要重拉
+  // 切 tab / 切预约分组 / 重新点导航 / 登录态变化都要重拉
   useEffect(() => {
     setItems([])
     setCursor('')
     setHasMore(false)
-    void load(tab, '', true)
-  }, [tab, nonce, load])
+    setReason('')
+    void load(tab, '', true, sub)
+  }, [tab, sub, nonce, load])
 
   // 分类标签：历史里只带 ai 标记，其余的按 id 批量问一次，结果留在本地不重复问
   useEffect(() => {
@@ -179,6 +233,23 @@ export function MinePage() {
         </div>
 
         <div className={css.mineBody}>
+          {tab === 'reserve' && FETCHERS.reserve && (
+            <div className={css.subs}>
+              {RESERVE_SUBS.map((sb) => {
+                const n = sb.key === 'online' ? resvTotal.online : resvTotal.offline
+                return (
+                  <button
+                    key={sb.key}
+                    className={sub === sb.key ? `${css.sub} ${css.subOn}` : css.sub}
+                    onClick={() => setSub(sb.key)}
+                  >
+                    {sb.label}
+                    {n > 0 && <em>{n}</em>}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {!FETCHERS[tab] ? (
             <div className={css.state}>
               <p className={css.stateText}>「{MINE_TABS.find((t) => t.key === tab)?.label}」还没接数据</p>
@@ -186,7 +257,13 @@ export function MinePage() {
           ) : items.length === 0 && !loading ? (
             <div className={css.state}>
               <p className={css.stateText}>
-                {loggedIn ? reason || EMPTY_TEXT[tab] || '还没有内容' : '还没登录，点右上角「登录」扫码，历史、收藏、预约会同步到这里'}
+                {loggedIn
+                  ? reason ||
+                    (tab === 'reserve' && sub === 'online'
+                      ? '预约的剧还没上线，去「待上线」看看'
+                      : EMPTY_TEXT[tab]) ||
+                    '还没有内容'
+                  : '还没登录，点右上角「登录」扫码，历史、收藏、预约会同步到这里'}
               </p>
             </div>
           ) : (
@@ -195,7 +272,18 @@ export function MinePage() {
                 <PosterCard
                   key={`${it.series_id ?? it.title}-${i}`}
                   title={it.title}
-                  subtitle={tab === 'reserve' ? publishText(it.publish_at) : it.sub}
+                  foot={tab === 'reserve' ? it.rec_text : undefined}
+                  subRight={tab === 'history' ? agoText(it.watched_at) : undefined}
+                  progress={tab === 'history' ? epProgress(it) : undefined}
+                  subtitle={
+                    tab === 'history'
+                      ? epText(it)
+                      : tab !== 'reserve'
+                      ? it.sub
+                      : it.online
+                        ? (it.categories ?? []).slice(0, 2).join(' · ') || '已上线'
+                        : publishText(it.publish_at)
+                  }
                   badge={kindBadge(it)?.text}
                   badgeKind={kindBadge(it)?.ai ? 'kindAi' : 'kind'}
                   cover={img(it.cover)}
@@ -210,7 +298,7 @@ export function MinePage() {
 
           {loading && <p className={css.more}>加载中…</p>}
           {!loading && hasMore && (
-            <button className={css.moreBtn} onClick={() => void load(tab, cursor, false)}>
+            <button className={css.moreBtn} onClick={() => void load(tab, cursor, false, sub)}>
               加载更多
             </button>
           )}

@@ -117,7 +117,81 @@
   margin-top: 2px;
   font-size: 11px;
   color: var(--text-3);
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.subText {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 右侧观看时间：贴右沿、淡一档，不跟集数抢 */
+.when {
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  opacity: 0.72;
+}
+
+/* 预约卡：封面左下角「♡ 932万期待 / N热度」，照手机端的位置和字号 */
+.foot {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 14px);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.foot svg {
+  flex: none;
+  opacity: 0.92;
+  margin-top: -1px;
+}
+/* 期待数压在亮画面上也要看得清：底部垫一层很淡的压暗 */
+.hasFoot::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 42%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.42), transparent);
+}
+
+/* 历史进度：封面底部一条 3px 轨道，已看部分主题色（旧工程 mineHistTrack） */
+.track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.32);
+}
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
 }

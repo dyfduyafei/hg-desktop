@@ -3,6 +3,12 @@ import css from './PosterCard.module.css'
 export interface PosterCardProps {
   title: string
   subtitle?: string
+  /** 副标题右边贴边的补充信息（我的页历史：观看时间） */
+  subRight?: string
+  /** 0~1，封面底部一条细进度（我的页历史：看到第几集 / 共几集） */
+  progress?: number
+  /** 封面左下角一行信息（我的页预约：932万期待 / N热度） */
+  foot?: string
   badge?: string
   /**
    * 角标配色：first=金（红果首发）/ hot=橙红（爆剧）/ fresh=青绿（新剧）
@@ -24,6 +30,9 @@ export interface PosterCardProps {
 export function PosterCard({
   title,
   subtitle,
+  subRight,
+  progress,
+  foot,
   badge,
   badgeKind,
   hue = 350,
@@ -43,7 +52,10 @@ export function PosterCard({
         }
       }}
     >
-      <div className={css.cover} style={{ ['--hue' as string]: hue }}>
+      <div
+        className={foot ? `${css.cover} ${css.hasFoot}` : css.cover}
+        style={{ ['--hue' as string]: hue }}
+      >
         {cover ? (
           <img className={css.img} src={cover} alt="" loading="lazy" draggable={false} />
         ) : (
@@ -64,10 +76,53 @@ export function PosterCard({
             {badge}
           </span>
         )}
+        {foot && (
+          <span className={css.foot}>
+            {foot.endsWith('热度') ? (
+              // 已上线：小火苗（裁掉留白，跟搜索页热搜榜同款）
+              <svg viewBox="3.3 1.1 9.7 12.2" width="8.5" height="10.6" aria-hidden="true">
+                <path
+                  d="M8.5 1.6c2.5 2.3 3.4 4.1 3.4 6.1a3.6 3.6 0 1 1-7.2 0c0-1 .3-1.9.9-2.8.1 1 .5 1.6 1 1.9-.3-2 .3-3.4 1.9-5.2Z"
+                  fill="currentColor"
+                />
+              </svg>
+            ) : (
+              // 待上线：小日历 + 对勾（跟搜索页预约榜同款）
+              <svg viewBox="0 0 16 16" width="9" height="9" aria-hidden="true">
+                <rect x="1.1" y="3.6" width="13.8" height="11.4" rx="3.4" fill="currentColor" />
+                <path
+                  d="M5.1 1.3v2.9M10.9 1.3v2.9"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M4.6 9.2l2.15 2.05 4.35-4.25"
+                  fill="none"
+                  stroke="#17171d"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+            {foot}
+          </span>
+        )}
+        {typeof progress === 'number' && progress > 0 && (
+          <i className={css.track}>
+            <i className={css.bar} style={{ width: `${Math.min(100, progress * 100)}%` }} />
+          </i>
+        )}
       </div>
       <div className={css.meta}>
         <p className={css.title}>{title}</p>
-        {subtitle && <p className={css.subtitle}>{subtitle}</p>}
+        {(subtitle || subRight) && (
+          <p className={css.subtitle}>
+            {subtitle && <span className={css.subText}>{subtitle}</span>}
+            {subRight && <span className={css.when}>{subRight}</span>}
+          </p>
+        )}
       </div>
     </div>
   )
