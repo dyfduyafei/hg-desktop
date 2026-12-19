@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { navigate, useRoute } from '../app/router'
 import { useTheme } from '../app/themeStore'
 import { Icon } from './Icon'
@@ -5,18 +6,63 @@ import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
 
 /**
- * 通透标题栏：与内容同色、无分隔线。
- * 整条非交互区域通过 data-tauri-drag-region="deep" 拖动窗口
- * （Tauri 原生；按钮 / 输入框由拖拽脚本自动排除）。
+ * 通透标题栏：与内容同色，仅一条下沿细线。
+ * 拖窗：自己按指针位移移动窗口（pointerdown 记起点 → pointermove 传位移）。
+ * 不走 Tauri 的 data-tauri-drag-region，也不开 movableByWindowBackground：
+ * 前者在 WKWebView 上因异步 IPC 被 AppKit 拒绝，后者会把整窗都变成拖动区。
  * 三栏 grid：左品牌、中搜索（相对窗口真正居中）、右操作区。
  */
+type Internals = { invoke: (cmd: string, args?: unknown) => Promise<unknown> }
+
+function tauriInvoke(cmd: string, args?: unknown) {
+  const internals = (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__
+  if (!internals) return
+  internals.invoke(cmd, args).catch(() => {})
+}
+
+/** 标题栏里可拖动的空白处：按钮 / 输入框 / 链接自己处理点击，不参与拖窗 */
+function isInteractive(target: EventTarget | null) {
+  return !!(target as HTMLElement | null)?.closest?.('button, input, a, [role="button"]')
+}
+
 export function TopBar() {
+  const dragRef = useRef<{ x: number; y: number } | null>(null)
   const route = useRoute()
   const showSearch = route.group !== 'settings'
   const { theme, toggle } = useTheme()
 
   return (
-    <header className={css.topbar} data-tauri-drag-region="deep">
+    <header
+      className={css.topbar}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || isInteractive(e.target)) return
+        dragRef.current = { x: e.screenX, y: e.screenY }
+        tauriInvoke('drag_begin')
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId)
+        } catch {
+          /* 捕获失败也不影响拖窗：位移按 screenX 绝对坐标算 */
+        }
+      }}
+      onPointerMove={() => {
+        if (!dragRef.current) return
+        tauriInvoke('drag_move')
+      }}
+      onPointerUp={(e) => {
+        if (!dragRef.current) return
+        dragRef.current = null
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId)
+        } catch {
+          /* ignore */
+        }
+        tauriInvoke('drag_end')
+      }}
+      onPointerCancel={() => {
+        dragRef.current = null
+        tauriInvoke('drag_end')
+      }}
+    >
       <div className={css.brand}>
         <img className={css.logo} src={appIcon} alt="" draggable={false} />
         <span className={css.name}>HG Desktop</span>

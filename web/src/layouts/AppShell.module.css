@@ -1,6 +1,7 @@
 /* 上下结构：顶部整条标题栏（可拖动），下方白色内容铺满。
    不再有外围 padding / 灰边 / 卡片间距。 */
 .shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -14,6 +15,33 @@
   flex: 1;
   min-height: 0;
   display: flex;
+}
+
+/* 右侧内容边线：与左侧缩进线同款，标出正文右边界（窗口右留白 28） */
+.body::after {
+  content: '';
+  position: absolute;
+  right: var(--content-pad-x);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+  z-index: 55;
+  pointer-events: none;
+}
+
+/* 内容缩进参考线：紧贴悬浮导航右缘（rail 左 12 + 宽 56 = 68），
+   与内容起点 92 之间留 24px 呼吸，不压在卡片左缘上 */
+.body::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--rail-left) + var(--rail-w));
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+  z-index: 55;
+  pointer-events: none;
 }
 
 .viewport {

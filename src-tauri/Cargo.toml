@@ -14,4 +14,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# 第二阶段接 Go 内核 sidecar / 窗口细节时再启用 objc
+# 只用 msg_send 打开 NSWindow 的 movableByWindowBackground，让顶栏拖动走原生同步拖拽
+objc2 = "0.6"
+# NSEvent::mouseLocation：拖窗时直接读系统光标位置，不依赖 webview 的坐标换算
+objc2-foundation = "0.3"

@@ -1,12 +1,74 @@
 // HG Desktop 重做版 · Tauri 外壳
-// 第一阶段：仅窗口。红绿灯位置交给系统默认（tauri.conf.json 不写死坐标），
-// 前端用独立的侧栏安全带承接，不再让内容与红绿灯互相侵占。
+// 第一阶段：仅窗口。
 // Go 内核（登录/签名/解密/下载）在第二阶段以 sidecar 方式接回。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::Mutex;
+use tauri::{LogicalPosition, Manager};
+
+/// 拖动起点：(窗口左上角 x, y, 光标 x, y)，全部为逻辑点。
+///
+/// 为什么不用系统原生拖拽：Tauri 的 `data-tauri-drag-region` 走异步 IPC 调
+/// `performWindowDragWithEvent`，命令到达时 mouseDown 已派发完，AppKit 报
+/// "Window move completed without beginning" 直接拒绝；tao 的
+/// `movableByWindowBackground` 又会把整窗都变成拖动区，抢掉内容区交互。
+///
+/// 所以自己拖：按下时记住窗口位置和光标位置，移动时用**系统光标位置**
+/// （NSEvent.mouseLocation，单位为点）算位移再 set_position。
+/// 不用 webview 的 screenX —— 窗口一动它就跟着变，会自激跑飞。
+#[derive(Default)]
+struct DragState(Mutex<Option<(f64, f64, f64, f64)>>);
+
+#[cfg(target_os = "macos")]
+fn mouse_location() -> (f64, f64) {
+    let p: objc2_foundation::NSPoint =
+        unsafe { objc2::msg_send![objc2::class!(NSEvent), mouseLocation] };
+    (p.x, p.y)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mouse_location() -> (f64, f64) {
+    (0.0, 0.0)
+}
+
+#[tauri::command]
+fn drag_begin(window: tauri::Window, state: tauri::State<'_, DragState>) -> Result<(), String> {
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let (mx, my) = mouse_location();
+    let (x0, y0) = (pos.x as f64 / scale, pos.y as f64 / scale);
+    *state.0.lock().unwrap() = Some((x0, y0, mx, my));
+    eprintln!("[hg] drag_begin win=({:.0},{:.0}) mouse=({:.0},{:.0})", x0, y0, mx, my);
+    Ok(())
+}
+
+#[tauri::command]
+fn drag_move(window: tauri::Window, state: tauri::State<'_, DragState>) -> Result<(), String> {
+    let base = *state.0.lock().unwrap();
+    let Some((x0, y0, mx0, my0)) = base else {
+        return Ok(());
+    };
+    let (mx, my) = mouse_location();
+    // NSEvent 是左下原点，窗口位置是左上原点，纵向取反
+    window
+        .set_position(LogicalPosition::new(x0 + (mx - mx0), y0 - (my - my0)))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn drag_end(state: tauri::State<'_, DragState>) {
+    *state.0.lock().unwrap() = None;
+}
+
 fn main() {
     tauri::Builder::default()
+        .manage(DragState::default())
+        .setup(|app| {
+            let _ = app.get_webview_window("main");
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![drag_begin, drag_move, drag_end])
         .run(tauri::generate_context!())
         .expect("error while running HG Desktop");
 }

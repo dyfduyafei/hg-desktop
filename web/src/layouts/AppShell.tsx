@@ -1,5 +1,6 @@
 import { SideNav } from '../components/SideNav'
 import { TopBar } from '../components/TopBar'
+import { FakeTrafficLights } from '../components/FakeTrafficLights'
 import { KeepAlive } from '../app/KeepAlive'
 import type { Route } from '../app/router'
 import { CatalogPage } from '../pages/CatalogPage'
@@ -50,6 +51,8 @@ function renderGroup(group: string) {
 export function AppShell({ route }: { route: Route }) {
   return (
     <div className={css.shell}>
+      {/* 仅浏览器预览：补一组假红绿灯，方便对比顶栏对齐 */}
+      <FakeTrafficLights />
       <TopBar />
       <div className={css.body}>
         <main className={css.viewport}>

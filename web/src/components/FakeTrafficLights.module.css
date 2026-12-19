@@ -1,0 +1,38 @@
+/* 假红绿灯：仅浏览器预览可见，位置严格对齐真机系统按钮
+   真机：三按钮各 16×16，屏幕 x 27 / 50 / 73，圆心 y 26（窗口左上原点） */
+.lights {
+  position: absolute;
+  left: 19px;
+  top: 18px;
+  display: flex;
+  gap: 7px;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.lights span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.close {
+  background: #ff5f57;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+.min {
+  background: #febc2e;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+.zoom {
+  background: #28c840;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+
+/* 深色主题下系统按钮会略微压暗 */
+:global([data-theme='dark']) .lights span {
+  filter: brightness(0.92);
+}

@@ -11,6 +11,8 @@
   align-content: center;
   padding: 0 20px;
   background: transparent;
+  /* 顶栏下沿细线：作为标题栏与内容的参考分隔线 */
+  border-bottom: 1px solid var(--line);
 }
 
 /* —— 左：品牌（无平台下拉箭头） —— */
