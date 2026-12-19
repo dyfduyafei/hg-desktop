@@ -1,6 +1,7 @@
 name: release
 
 # 打 tag（v0.1.5 / 0.1.5 都行）就出包并发布，客户端「检查更新」读的就是这次生成的 latest.json。
+# 产物名沿用旧工程：hg-desktop-<版本>-aarch64.{app.tar.gz,app.tar.gz.sig,dmg}
 on:
   push:
     tags:
@@ -41,22 +42,53 @@ jobs:
         # 内核是预编译的 Go 产物，已跟仓库一起提交（src-tauri/binaries），这里只做存在性检查
         run: test -x src-tauri/binaries/hongguo-core-aarch64-apple-darwin
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: 打包（含 updater 签名）
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # 更新包签名：私钥和口令放在仓库 Secrets 里，公钥已经写进 tauri.conf.json
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: HG Desktop ${{ github.ref_name }}
-          releaseBody: |
-            见提交记录。
-          releaseDraft: false
-          prerelease: false
-          args: --target aarch64-apple-darwin
+        run: npm run tauri build -- --target aarch64-apple-darwin
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hg-desktop-dmg
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+      - name: 产物改名 + 生成 latest.json
+        id: pack
+        run: |
+          set -e
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          BUNDLE=src-tauri/target/aarch64-apple-darwin/release/bundle
+          OUT=dist-release/$VERSION
+          mkdir -p "$OUT"
+
+          cp "$BUNDLE/macos/HG Desktop.app.tar.gz" "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz"
+          cp "$BUNDLE/macos/HG Desktop.app.tar.gz.sig" "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz.sig"
+          cp "$BUNDLE/dmg/HG Desktop_${VERSION}_aarch64.dmg" "$OUT/hg-desktop-$VERSION-aarch64.dmg"
+
+          SIG=$(cat "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz.sig")
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz"
+          VERSION="$VERSION" URL="$URL" SIG="$SIG" node -e '
+            const fs = require("fs");
+            const d = {
+              version: process.env.VERSION,
+              notes: "详见 Release 说明。",
+              pub_date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+              platforms: {
+                "darwin-aarch64": { signature: process.env.SIG, url: process.env.URL },
+              },
+            };
+            fs.writeFileSync(`dist-release/${process.env.VERSION}/latest.json`, JSON.stringify(d, null, 2));
+          '
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT"
+
+      - name: 发布到 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=${{ steps.pack.outputs.version }}
+          gh release create "v$VERSION" \
+            --title "HG Desktop v$VERSION" \
+            --generate-notes \
+            "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz" \
+            "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz.sig" \
+            "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.dmg" \
+            "dist-release/$VERSION/latest.json"
