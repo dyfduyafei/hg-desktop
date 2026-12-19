@@ -1,6 +1,5 @@
-import { useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { MAIN_NAV, MINE_NAV, SETTINGS_NAV, type NavItem } from '../app/nav'
+import { MAIN_NAV, MINE_NAV, type NavItem } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
 import { useNavStore } from '../app/navStore'
 import css from './SideNav.module.css'
@@ -12,26 +11,19 @@ function groupOf(path: string): string {
   return head ?? 'home'
 }
 
-/** 导航顺序（不展示分组标题，平铺为一列） */
-const ORDER = ['/discover', '/find', '/rank', '/new', '/mine/history', '/downloads']
-
-const CLOSE_DELAY = 160
+/** 导航顺序：历史 / 下载在前，其后为内容频道（不展示分组标题与分隔线） */
+const ORDER = [
+  '/mine/history',
+  '/downloads',
+  '/discover',
+  '/find',
+  '/rank',
+  '/new',
+]
 
 export function SideNav() {
   const route = useRoute()
   const bump = useNavStore((s) => s.bump)
-  const [open, setOpen] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-
-  const clearTimer = () => window.clearTimeout(timer.current)
-  const handleEnter = () => {
-    clearTimer()
-    setOpen(true)
-  }
-  const handleLeave = () => {
-    clearTimer()
-    timer.current = window.setTimeout(() => setOpen(false), CLOSE_DELAY)
-  }
 
   const isActive = (item: NavItem) => {
     if (item.to === '/mine/history') {
@@ -43,44 +35,36 @@ export function SideNav() {
   const go = (item: NavItem) => {
     if (isActive(item)) bump(groupOf(item.to)) // 点当前页签：主动刷新
     navigate(item.to)
-    setOpen(false) // 选中后收起抽屉，回到内容
-  }
-
-  const renderItem = (item: NavItem) => {
-    const active = isActive(item)
-    return (
-      <button
-        key={item.to}
-        className={`${css.item} ${active ? css.active : ''}`}
-        onClick={() => go(item)}
-        title={item.label}
-      >
-        <span className={css.icon}>
-          <Icon name={item.icon} size={18} />
-        </span>
-        <span className={css.label}>{item.label}</span>
-      </button>
-    )
   }
 
   return (
-    <div className={css.dock} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
-      <aside className={css.panel} data-open={open}>
-        <button className={css.userCard} onClick={() => navigate(MINE_NAV.to)}>
-          <span className={css.avatar}>
-            <Icon name="user" size={24} />
-          </span>
-        </button>
+    <aside className={css.rail}>
+      <button type="button" className={css.avatarBtn} onClick={() => navigate(MINE_NAV.to)}>
+        <span className={css.avatar}>
+          <Icon name="user" size={20} />
+        </span>
+      </button>
 
-        <div className={css.groups}>
-          {ORDER.map((to) => {
-            const item = MAIN_NAV.find((n) => n.to === to)
-            return item ? renderItem(item) : null
-          })}
-        </div>
-
-        <div className={css.footer}>{renderItem(SETTINGS_NAV)}</div>
-      </aside>
-    </div>
+      <nav className={css.list}>
+        {ORDER.map((to) => {
+          const item = MAIN_NAV.find((n) => n.to === to)
+          if (!item) return null
+          const active = isActive(item)
+          return (
+            <button
+              key={item.to}
+              type="button"
+              className={`${css.item} ${active ? css.active : ''}`}
+              onClick={() => go(item)}
+            >
+              <span className={css.ico}>
+                <Icon name={item.icon} size={20} />
+              </span>
+              <span className={css.txt}>{item.label}</span>
+            </button>
+          )
+        })}
+      </nav>
+    </aside>
   )
 }

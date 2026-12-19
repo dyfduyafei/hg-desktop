@@ -1,41 +1,49 @@
 /* ============================================================
    设计变量（全站唯一的几何 / 颜色来源）
-   方向：网易云式桌面流媒体 —— 灰侧栏 + 白内容拉开层次，
-   克制的分隔线、较小字号、品牌红只用于选中与强调。
+   方向：MyDouyin / MyHongguo —— 暖白通透、标题与内容同色、
+   无重分隔线；白色大圆角悬浮图标 rail + 中性选中块；
+   品牌红只用于内容筛选、强调与开关。
    ============================================================ */
 :root {
   /* —— 窗口 chrome —— */
-  --topbar-h: 48px;            /* 整条顶栏；红绿灯圆心约 24，正好垂直居中 */
+  --topbar-h: 52px;            /* 整条标题栏；红绿灯圆心约 24，垂直居中 */
   --traffic-safe-x: 84px;     /* 红绿灯右侧安全宽度 */
-  --drawer-w: 132px;          /* 悬浮导航抽屉宽度 */
-  --drawer-edge: 10px;        /* 左缘唤起热区宽度 */
   --search-h: 32px;
   --content-pad-x: 28px;
+  --content-pad-l: 92px;      /* 给常驻悬浮图标 rail 让位 */
+
+  /* —— 左侧悬浮图标 rail —— */
+  --rail-w: 56px;             /* 收起态：10 内边距 + 36 图标列 */
+  --rail-w-open: 112px;       /* 悬停展开：图标 + 两个汉字 */
+  --rail-left: 12px;
+  --rail-radius: 20px;
+  --rail-bg: #ffffff;
+  --rail-active: #ececee;
 
   /* —— 圆角 / 阴影 —— */
   --r-sm: 7px;
   --r-md: 9px;
   --r-lg: 14px;
-  --r-panel: 18px;           /* 悬浮大卡片 */
-  --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.08);
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.16);
-  --shadow-panel: 0 12px 34px rgba(20, 22, 40, 0.10), 0 1px 2px rgba(20, 22, 40, 0.06);
-  --shadow-pill: 0 6px 20px rgba(20, 22, 40, 0.10), 0 1px 2px rgba(20, 22, 40, 0.06);
+  --r-panel: 18px;
+  --shadow-card: 0 1px 6px rgba(80, 55, 55, 0.07);
+  --shadow-float: 0 16px 40px rgba(70, 45, 45, 0.18), 0 2px 8px rgba(70, 45, 45, 0.08);
+  --shadow-panel: 0 10px 30px rgba(70, 45, 45, 0.1), 0 1px 2px rgba(70, 45, 45, 0.06);
+  --shadow-pill: 0 4px 14px rgba(70, 45, 45, 0.08), 0 1px 2px rgba(70, 45, 45, 0.05);
 
   /* —— 浅色主题（默认） —— */
-  --window-bg: #ffffff;      /* 窗口铺满，不露外围底色 */
-  --bg: #ffffff;              /* 下方大白内容区 */
-  --chrome-bg: #f6f6f8;       /* 顶部横幅 */
-  --nav-bg: #fbfbfc;          /* 悬浮导航抽屉 */
-  --bg-elevated: #ffffff;     /* 卡片 / 浮层 */
-  --bg-sunken: #ececf0;       /* 搜索框、中性填充 */
-  --bg-hover: rgba(0, 0, 0, 0.05);
-  --bg-active: rgba(254, 44, 85, 0.1);
-  --text: #1b1b1f;
-  --text-2: #55555f;
-  --text-3: #9696a0;
-  --line: rgba(0, 0, 0, 0.07);
-  --line-strong: rgba(0, 0, 0, 0.12);
+  --window-bg: #f8f5f5;       /* 窗口铺满，标题/内容同色 */
+  --bg: #f8f5f5;
+  --chrome-bg: #f8f5f5;
+  --nav-bg: #ffffff;          /* 悬浮 rail */
+  --bg-elevated: #ffffff;     /* 卡片 / 浮层 / 胶囊 */
+  --bg-sunken: #f0edee;       /* 头像底、中性填充 */
+  --bg-hover: rgba(40, 25, 25, 0.05);
+  --bg-active: #ececee;       /* rail 选中块（中性灰，不用红） */
+  --text: #1d1a1a;
+  --text-2: #5d5757;
+  --text-3: #a09898;
+  --line: rgba(60, 40, 40, 0.08);
+  --line-strong: rgba(60, 40, 40, 0.14);
   --accent: #f0324d;
   --accent-press: #d81f3c;
   --accent-soft: rgba(240, 50, 77, 0.1);
@@ -45,26 +53,28 @@
 }
 
 :root[data-theme='dark'] {
-  --window-bg: #141416;
-  --bg: #141416;
-  --chrome-bg: #1b1b1f;
-  --nav-bg: #202025;
-  --bg-elevated: #232328;
-  --bg-sunken: #2b2b31;
+  --window-bg: #171414;
+  --bg: #171414;
+  --chrome-bg: #171414;
+  --nav-bg: #221e1e;
+  --rail-bg: #221e1e;
+  --bg-elevated: #262121;
+  --bg-sunken: #302a2a;
   --bg-hover: rgba(255, 255, 255, 0.07);
-  --bg-active: rgba(255, 77, 109, 0.16);
-  --text: #f0f0f3;
-  --text-2: #b4b4bf;
-  --text-3: #7c7c88;
+  --bg-active: #3a3434;
+  --rail-active: #3a3434;
+  --text: #f1ecec;
+  --text-2: #b6adad;
+  --text-3: #807777;
   --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.15);
   --accent: #ff4d6d;
   --accent-press: #ff6683;
   --accent-soft: rgba(255, 77, 109, 0.16);
   --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.35);
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.6);
   --shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.5);
-  --shadow-pill: 0 8px 22px rgba(0, 0, 0, 0.45);
+  --shadow-pill: 0 6px 18px rgba(0, 0, 0, 0.42);
 
   color-scheme: dark;
 }

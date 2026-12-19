@@ -1,37 +1,68 @@
-/* 顶部整条横幅：横跨窗口，本身是窗口拖拽区；搜索/按钮为 no-drag。
-   高度 48，搜索 32 垂直居中 -> 中心 y=24，与红绿灯中心线一致。 */
+/* 通透标题栏：与窗口同色、无下边框；整条是窗口拖拽区，控件 no-drag。
+   高 52，内容垂直居中，与红绿灯中心线（y≈24）对齐。 */
 .topbar {
   flex: 0 0 var(--topbar-h);
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0 18px 0 var(--traffic-safe-x);
-  background: var(--chrome-bg);
-  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 20px 0 var(--traffic-safe-x);
+  background: transparent;
 }
 
+/* —— 左：品牌（无平台下拉箭头） —— */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.logo {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #ff4d63, #e01e3c);
+  box-shadow: 0 3px 8px rgba(224, 30, 60, 0.32);
+}
+
+.name {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* —— 右：操作区 —— */
 .actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .search {
-  width: 300px;
-  max-width: 44vw;
+  width: 236px;
+  max-width: 34vw;
   height: var(--search-h);
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 13px;
-  border-radius: calc(var(--search-h) / 2);
-  background: var(--bg-sunken);
+  margin-right: 4px;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pill);
   color: var(--text-3);
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .search:focus-within {
-  background: var(--bg-elevated);
-  box-shadow: 0 0 0 1.5px var(--line-strong);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-pill), 0 0 0 3px var(--bg-hover);
 }
 
 .search input {
@@ -49,8 +80,8 @@
 
 .iconBtn {
   flex: 0 0 auto;
-  width: var(--search-h);
-  height: var(--search-h);
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -60,4 +91,24 @@
 .iconBtn:hover {
   background: var(--bg-hover);
   color: var(--text);
+}
+
+.login {
+  flex: 0 0 auto;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  margin: 0 2px;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pill);
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.login:hover {
+  background: var(--bg-hover);
 }

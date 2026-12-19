@@ -1,86 +1,73 @@
-/* 悬浮抽屉：不占布局。左缘一条窄热区，鼠标进入滑出，移开延迟收回。
-   浮在白色主内容之上，自带圆角、边框与阴影。 */
-.dock {
+/* MyDouyin 风格：常驻白色大圆角图标 rail，垂直居中、高度自适应内容，
+   浮在内容之上（不占布局）；鼠标悬停时平滑展开为“图标 + 文字”。 */
+.rail {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--drawer-edge);
-  z-index: 60;
-}
-
-.panel {
-  position: absolute;
-  left: 8px;
+  left: var(--rail-left);
   top: 50%;
-  /* 高度自适应内容并相对左缘垂直居中；超高时在 max-height 内滚动 */
-  max-height: calc(100% - 24px);
-  /* 宽度贴合“图标+汉字”内容，避免右侧大片空白 */
-  width: fit-content;
+  transform: translateY(-50%);
+  z-index: 60;
+
+  width: var(--rail-w);
   display: flex;
   flex-direction: column;
-  padding: 8px 8px 10px;
-  background: var(--nav-bg);
+  padding: 10px;
+
+  background: var(--rail-bg);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--rail-radius);
   box-shadow: var(--shadow-panel);
-  transform: translateY(-50%) translateX(calc(-100% - 24px));
-  transition: transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
-  pointer-events: none;
+  overflow: hidden;
+
+  transition:
+    width 0.18s cubic-bezier(0.22, 0.61, 0.36, 1),
+    box-shadow 0.18s ease;
+}
+.rail:hover {
+  width: var(--rail-w-open);
+  box-shadow: var(--shadow-float);
 }
 
-.panel[data-open='true'] {
-  transform: translateY(-50%) translateX(0);
-  pointer-events: auto;
-}
-
-/* —— 账号入口：仅一个居中的大头像，不占文字宽度 —— */
-.userCard {
+/* —— 顶部头像：与下方图标共享 36px 视觉列 —— */
+.avatarBtn {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   width: 100%;
-  /* 水平内边距与导航项一致，头像左缘对齐图标列 */
-  padding: 6px 10px 12px;
-  margin-bottom: 4px;
-  border-radius: var(--r-md);
-  transition: background 0.15s;
+  padding: 2px 0 8px;
 }
-.userCard:hover {
-  background: var(--bg-hover);
-}
-
 .avatar {
-  flex: 0 0 auto;
-  width: 46px;
-  height: 46px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   display: grid;
   place-items: center;
   color: var(--text-2);
   background: var(--bg-sunken);
+  transition: background 0.15s, color 0.15s;
+}
+.avatarBtn:hover .avatar {
+  color: var(--text);
+  background: var(--bg-hover);
 }
 
-/* —— 导航列表（平铺，无分组标题） —— */
-.groups {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
+/* —— 导航项 —— */
+.list {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .item {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 10px;
-  margin-bottom: 2px;
-  border-radius: var(--r-md);
-  font-size: 13.5px;
+  height: 40px;
+  border-radius: 12px;
   color: var(--text-2);
   text-align: left;
+  white-space: nowrap;
   transition: background 0.13s, color 0.13s;
 }
 .item:hover {
@@ -88,23 +75,29 @@
   color: var(--text);
 }
 .item.active {
-  background: var(--bg-active);
-  color: var(--accent);
+  background: var(--rail-active);
+  color: var(--text);
   font-weight: 600;
 }
 
-.icon {
-  flex: 0 0 auto;
+/* 固定图标列：收起态在 56 宽 rail 中居中，展开时位置不跳动 */
+.ico {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
 }
-.label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
-.footer {
-  flex: 0 0 auto;
-  margin-top: 6px;
+.txt {
+  font-size: 13.5px;
+  opacity: 0;
+  transform: translateX(-4px);
+  pointer-events: none;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.rail:hover .txt {
+  opacity: 1;
+  transform: translateX(0);
+  transition-delay: 0.05s;
 }
