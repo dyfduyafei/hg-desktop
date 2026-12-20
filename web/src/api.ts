@@ -1,12 +1,15 @@
 /**
  * 本地内核（Go sidecar）的接口层。
  * 内核地址由 Rust 端在启动时拿到 `HONGGUO_CORE_READY http://127.0.0.1:PORT` 后保存，
- * 前端通过 `core_url` 命令取。浏览器预览时没有内核，退回 8791（方便对着旧内核调界面）。
+ * 前端通过 `core_url` 命令取。
+ * 浏览器预览（含局域网访问）没有 Tauri，走同源相对路径 `/api`、`/stream`，
+ * 由 vite dev server 反代到内核——这样手机/别的电脑打开也能用，内核不用对外监听。
  */
 let base: string | null = null
+let resolved = false
 let pending: Promise<string> | null = null
 
-const DEV_CORE = 'http://127.0.0.1:8791'
+const DEV_CORE = ''
 
 async function invokeCore(): Promise<string | null> {
   const internals = (window as unknown as {
@@ -23,14 +26,21 @@ async function invokeCore(): Promise<string | null> {
 
 /** 内核起得比界面慢，这里带重试地等它（最多 ~15s） */
 export function coreUrl(): Promise<string> {
-  if (base) return Promise.resolve(base)
+  if (resolved) return Promise.resolve(base as string)
   if (!pending) {
     pending = (async () => {
       for (let i = 0; i < 60; i += 1) {
         const url = await invokeCore()
-        if (url) return (base = url)
+        if (url) {
+          base = url
+          resolved = true
+          return url
+        }
         if (!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) {
-          return (base = DEV_CORE)
+          // 浏览器预览：同源，交给 vite proxy
+          base = DEV_CORE
+          resolved = true
+          return base
         }
         await new Promise((r) => setTimeout(r, 250))
       }
