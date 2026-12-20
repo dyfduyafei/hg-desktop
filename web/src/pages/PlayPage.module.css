@@ -60,10 +60,18 @@
   margin-left: 0;
 }
 
-/* 抽屉顶边与顶栏直接相接：去掉上圆角和上边框，避免露出下方灰底两个角 */
+/* 抽屉顶边与顶栏直接相接：去掉上圆角和上边框，避免露出下方灰底两个角。
+   左边框默认也隐去：它紧贴播放卡右上圆角，会在圆角旁形成一段灰线/灰角；
+   黑画面与白抽屉靠明暗自然分界即可。保留 1px 透明边框占位，避免宽度抖动。 */
 .sideDrawer > * {
   border-radius: 0;
   border-top: 0;
+  border-left-color: transparent;
+}
+
+/* 开发选项「显示参考线」：把播放器与抽屉的中间分界画成红线（仅抽屉展开时） */
+:global(html[data-hg-guides='1']) .sideDrawerOpen > * {
+  border-left-color: rgba(240, 50, 77, 0.72);
 }
 
 .hideCursor,
