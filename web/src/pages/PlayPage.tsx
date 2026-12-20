@@ -41,6 +41,20 @@ const STATUS_INTERVAL = 700
 const SAVE_INTERVAL = 3_000
 const SYNC_INTERVAL = 15_000
 
+type DmSet = { opacity: number; scale: number; ratio: number }
+const DM_DEFAULT: DmSet = { opacity: 0.85, scale: 1, ratio: 0.68 }
+const DM_SCALES: { k: string; label: string; v: number }[] = [
+  { k: 's', label: '小', v: 0.8 },
+  { k: 'm', label: '中', v: 1 },
+  { k: 'l', label: '大', v: 1.25 },
+]
+const DM_RATIOS: { k: string; label: string; v: number }[] = [
+  { k: 'a', label: '1/4', v: 0.28 },
+  { k: 'b', label: '1/2', v: 0.5 },
+  { k: 'c', label: '2/3', v: 0.68 },
+  { k: 'd', label: '全屏', v: 1 },
+]
+
 export function PlayPage() {
   const route = useRoute()
   const seriesId = route.segments[1] ?? ''
@@ -68,6 +82,22 @@ export function PlayPage() {
   /* 弹幕 */
   const [dm, setDm] = useState<DanmakuItem[]>([])
   const [dmOn, setDmOn] = useState(() => localStorage.getItem('hongguo.dmOn') !== '0')
+  /* 弹幕偏好：不透明度 / 字号 / 占据画面高度 */
+  const [dmSet, setDmSet] = useState<DmSet>(() => {
+    try {
+      const raw = localStorage.getItem('hongguo.dmSet')
+      if (raw) return { ...DM_DEFAULT, ...(JSON.parse(raw) as Partial<DmSet>) }
+    } catch {
+      /* 脏数据就回落默认 */
+    }
+    return DM_DEFAULT
+  })
+  /* 控件区里的弹幕设置面板 / 发弹幕输入条 */
+  const [showDmSet, setShowDmSet] = useState(false)
+  const [dmFocus, setDmFocus] = useState(false)
+  const [dmText, setDmText] = useState('')
+  const [dmSending, setDmSending] = useState(false)
+  const [dmTip, setDmTip] = useState('')
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
@@ -260,13 +290,17 @@ export function PlayPage() {
     window.clearTimeout(hideTimer.current)
     hideTimer.current = window.setTimeout(() => {
       const a = artRef.current
-      if (a && a.video && !a.video.paused && !showEps && !showQuality && !showRate) {
+      /* 弹幕设置/发送条打开时钉住控件，别让用户填到一半消失 */
+      if (
+        a && a.video && !a.video.paused &&
+        !showEps && !showQuality && !showRate && !showDmSet && !dmFocus
+      ) {
         setControlsOn(false)
         setShowQuality(false)
         setShowRate(false)
       }
     }, 3000)
-  }, [showEps, showQuality, showRate])
+  }, [showEps, showQuality, showRate, showDmSet, dmFocus])
 
   useEffect(() => {
     pokeControls()
@@ -354,6 +388,14 @@ export function PlayPage() {
     pokeControls()
   }, [pokeControls])
 
+  const patchDmSet = useCallback((p: Partial<DmSet>) => {
+    setDmSet((prev) => {
+      const next = { ...prev, ...p }
+      localStorage.setItem('hongguo.dmSet', JSON.stringify(next))
+      return next
+    })
+  }, [])
+
   /* 发弹幕：官方写接口未通，内核落本地池，仅本机可见 */
   const sendDm = useCallback(
     async (text: string) => {
@@ -379,8 +421,22 @@ export function PlayPage() {
     [ep, seriesId, getVideoTime],
   )
 
+  const submitDm = useCallback(async () => {
+    const body = dmText.trim()
+    if (!body || dmSending) return
+    setDmSending(true)
+    const ok = await sendDm(body)
+    setDmSending(false)
+    if (ok) {
+      setDmText('')
+      setDmTip('已发送 · 仅本机可见')
+      window.setTimeout(() => setDmTip(''), 2400)
+    } else {
+      setDmTip('发送失败，稍后再试')
+    }
+  }, [dmText, dmSending, sendDm])
+
   /* 返回：优先后退到进入播放前的页面（详情/历史），不再 push 一条新详情，
-     否则历史栈会变成 详情→播放→详情，浏览器后退又回到播放，形成循环。
      直达/无历史可退时，用 replace 落到详情（同样不新增栈）。 */
   const exitPlayer = useCallback(() => {
     const fallback = `/series/${seriesId}`
@@ -631,6 +687,9 @@ export function PlayPage() {
             getTime={getVideoTime}
             videoW={vidSize.w}
             videoH={vidSize.h}
+            opacity={dmSet.opacity}
+            fontScale={dmSet.scale}
+            areaRatio={dmSet.ratio}
           />
         )}
 
@@ -757,6 +816,126 @@ export function PlayPage() {
                     strokeWidth="1.6" strokeLinejoin="round" />
                 </svg>
               </button>
+
+              {/* 发弹幕：输入框常驻在左侧，回车发送 */}
+              <div className={css.dmField}>
+                <svg className={css.dmFieldIcon} viewBox="0 0 24 24" width="15" height="15">
+                  <path
+                    d="M4 5.5h16v10H9.5L5.5 19v-3.5H4z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <input
+                  className={css.dmInput}
+                  value={dmText}
+                  maxLength={60}
+                  placeholder={dmTip || '发条弹幕…'}
+                  onChange={(e) => setDmText(e.target.value)}
+                  onFocus={() => {
+                    setDmFocus(true)
+                    pokeControls()
+                  }}
+                  onBlur={() => setDmFocus(false)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void submitDm()
+                    } else if (e.key === 'Escape') {
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                />
+                <button
+                  className={css.dmSend}
+                  disabled={!dmText.trim() || dmSending}
+                  onClick={() => void submitDm()}
+                >
+                  {dmSending ? '…' : '发送'}
+                </button>
+              </div>
+
+              <div className={css.menuWrap}>
+                <button
+                  className={`${css.textBtn} ${showDmSet ? css.textBtnOn : ''}`}
+                  onClick={() => {
+                    setShowDmSet((v) => !v)
+                    setShowQuality(false)
+                    setShowRate(false)
+                    pokeControls()
+                  }}
+                  aria-pressed={showDmSet}
+                  title="弹幕设置"
+                >
+                  弹幕{dmOn ? (dm.length ? ` ${dm.length}` : '') : ' 关'}
+                </button>
+                {showDmSet && (
+                  <div className={css.dmMenu}>
+                    <div className={css.dmMenuHead}>
+                      <span className={css.dmMenuTitle}>弹幕</span>
+                      <button
+                        className={`${css.dmPill} ${dmOn ? css.dmPillOn : ''}`}
+                        onClick={toggleDm}
+                        aria-pressed={dmOn}
+                      >
+                        {dmOn ? '开' : '关'}
+                      </button>
+                    </div>
+
+                    <div className={css.dmLabel}>
+                      <span>不透明度</span>
+                      <b>{Math.round(dmSet.opacity * 100)}%</b>
+                    </div>
+                    <input
+                      className={css.dmRange}
+                      type="range"
+                      min={20}
+                      max={100}
+                      step={5}
+                      value={Math.round(dmSet.opacity * 100)}
+                      onChange={(e) => patchDmSet({ opacity: Number(e.target.value) / 100 })}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    />
+
+                    <div className={css.dmLabel}>
+                      <span>字号</span>
+                    </div>
+                    <div className={css.dmPills}>
+                      {DM_SCALES.map((s) => (
+                        <button
+                          key={s.k}
+                          className={`${css.dmPill} ${s.v === dmSet.scale ? css.dmPillOn : ''}`}
+                          onClick={() => patchDmSet({ scale: s.v })}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className={css.dmLabel}>
+                      <span>显示区域</span>
+                    </div>
+                    <div className={css.dmPills}>
+                      {DM_RATIOS.map((s) => (
+                        <button
+                          key={s.k}
+                          className={`${css.dmPill} ${s.v === dmSet.ratio ? css.dmPillOn : ''}`}
+                          onClick={() => patchDmSet({ ratio: s.v })}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className={css.dmMenuHint}>这一集共 {dm.length} 条弹幕</div>
+                  </div>
+                )}
+              </div>
+
             </div>
 
             <div className={css.btnRight}>
@@ -827,15 +1006,6 @@ export function PlayPage() {
               </button>
 
               <button
-                className={`${css.textBtn} ${dmOn ? css.textBtnOn : ''}`}
-                onClick={toggleDm}
-                aria-pressed={dmOn}
-                title={dmOn ? '关闭弹幕' : '打开弹幕'}
-              >
-                弹幕{dmOn ? (dm.length ? ` ${dm.length}` : '') : ' 关'}
-              </button>
-
-              <button
                 className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
                 onClick={() => {
                   setShowEps((v) => !v)
@@ -868,9 +1038,6 @@ export function PlayPage() {
           seriesId={seriesId}
           episodeId={ep?.id}
           danmaku={dm}
-          dmOn={dmOn}
-          onToggleDm={toggleDm}
-          onSendDanmaku={sendDm}
           onPick={goEp}
           onClose={() => setShowEps(false)}
         />

@@ -408,6 +408,7 @@
   font-size: 12.5px;
   color: rgba(255, 255, 255, 0.86);
   background: rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
 }
 
 .textBtn:hover,
@@ -470,4 +471,178 @@
 .fadeOut {
   opacity: 0;
   pointer-events: none;
+}
+
+/* ---------- 弹幕设置面板（控件区向上弹出） ---------- */
+.dmMenu {
+  position: absolute;
+  right: 0;
+  bottom: 40px;
+  width: 246px;
+  padding: 12px 14px 10px;
+  border-radius: 14px;
+  background: rgba(26, 26, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  text-align: left;
+}
+
+.dmMenuHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.dmMenuTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.dmLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.dmLabel b {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.dmPills {
+  display: flex;
+  gap: 6px;
+}
+
+.dmPill {
+  min-width: 38px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.09);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.dmPill + .dmPill {
+  margin-left: 0;
+}
+
+.dmPill:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.dmPillOn {
+  background: var(--accent, #f0324d);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dmPillOn:hover {
+  background: var(--accent, #f0324d);
+  color: #fff;
+}
+
+.dmMenuHead .dmPill {
+  min-width: 44px;
+}
+
+.dmRange {
+  width: 100%;
+  height: 18px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dmRange::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.dmRange::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.dmMenuHint {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* ---------- 左侧常驻弹幕输入 ---------- */
+.dmField {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 240px;
+  min-width: 120px;
+  max-width: 300px;
+  height: 30px;
+  margin-left: 2px;
+  padding: 0 4px 0 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.dmField:focus-within {
+  background: rgba(255, 255, 255, 0.17);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.dmFieldIcon {
+  flex: 0 0 auto;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.dmInput {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  font-size: 12.5px;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.dmInput::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dmSend {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent, #f0324d);
+}
+
+.dmSend:disabled {
+  opacity: 0.35;
+  cursor: default;
 }

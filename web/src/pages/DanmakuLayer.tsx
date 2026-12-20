@@ -15,6 +15,10 @@ type Props = {
   videoW: number
   videoH: number
   opacity?: number
+  /** 弹幕占据画面高度的比例（0.3~1），默认上方六成 */
+  areaRatio?: number
+  /** 字号倍率，默认 1 */
+  fontScale?: number
 }
 
 /** 竖屏视频在宽播放器里会左右留黑边，弹幕只在画面矩形里飞 */
@@ -24,7 +28,15 @@ function fitRect(boxW: number, boxH: number, vw: number, vh: number) {
   return { w: Math.round(vw * scale), h: Math.round(vh * scale) }
 }
 
-export function DanmakuLayer({ items, getTime, videoW, videoH, opacity = 0.9 }: Props) {
+export function DanmakuLayer({
+  items,
+  getTime,
+  videoW,
+  videoH,
+  opacity = 0.85,
+  areaRatio = 0.6,
+  fontScale = 1,
+}: Props) {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const areaRef = useRef<HTMLDivElement | null>(null)
   const nodes = useRef<(HTMLSpanElement | null)[]>([])
@@ -44,12 +56,12 @@ export function DanmakuLayer({ items, getTime, videoW, videoH, opacity = 0.9 }: 
 
   const area = useMemo(() => fitRect(box.w, box.h, videoW, videoH), [box, videoW, videoH])
 
-  const font = Math.round(Math.max(14, Math.min(22, area.w / 26)))
+  const font = Math.round(Math.max(13, Math.min(28, (area.w / 26) * fontScale)))
   const laneH = Math.round(font * 1.62)
 
   /* 分轨：按时间顺序贪心找“已经空出来”的轨道，避免同一轨道撞车 */
   const { lanes, laneCount } = useMemo(() => {
-    const count = Math.max(4, Math.min(14, Math.floor((area.h * 0.6) / laneH) || 4))
+    const count = Math.max(3, Math.min(16, Math.floor((area.h * areaRatio) / laneH) || 3))
     const free = new Array<number>(count).fill(-1)
     const map = new Map<string, number>()
     const sorted = [...items].sort((a, b) => a.offset_ms - b.offset_ms)
@@ -64,7 +76,7 @@ export function DanmakuLayer({ items, getTime, videoW, videoH, opacity = 0.9 }: 
       map.set(it.id, lane)
     }
     return { lanes: map, laneCount: count }
-  }, [items, area.h, laneH])
+  }, [items, area.h, laneH, areaRatio])
 
   const resetWidths = useCallback(() => {
     widths.current = []
