@@ -244,6 +244,16 @@ export type CommentItem = {
   local?: boolean
 }
 
+/** 一条弹幕：offset_ms 是相对本集起点的毫秒偏移 */
+export type DanmakuItem = {
+  id: string
+  text: string
+  offset_ms: number
+  likes?: number
+  /** 本地发出、官方尚未回显 */
+  local?: boolean
+}
+
 export type CommentPage = {
   items: CommentItem[]
   cursor?: string
@@ -345,6 +355,38 @@ export const api = {
       `/api/comments?series=${encodeURIComponent(series)}&episode=${encodeURIComponent(
         episode,
       )}&scope=episode&cursor=${encodeURIComponent(cursor)}&count=${count}`,
+    ),
+  /** 一集的弹幕（内核按 30 秒窗口并发拉取后合并，按 offset 排序） */
+  danmaku: (series: string, episode: string, durationSec: number) =>
+    get<{ items: DanmakuItem[]; total: number }>(
+      `/api/danmaku?series=${encodeURIComponent(series)}&episode=${encodeURIComponent(
+        episode,
+      )}&duration=${Math.max(1, Math.min(3600, Math.ceil(durationSec || 300)))}`,
+    ),
+  /** 发弹幕：官方写接口未通，落本地池（local_only=true 时表示仅本机可见） */
+  sendDanmaku: (p: {
+    series_id: string
+    episode_id: string
+    text: string
+    offset_ms: number
+    nickname?: string
+  }) =>
+    send<{ ok: boolean; local_only?: boolean; pushed?: boolean; error?: string; item?: DanmakuItem }>(
+      '/api/sync/social',
+      'POST',
+      { kind: 'danmaku', ...p },
+    ),
+  /** 发评论：同样走本地池 */
+  sendComment: (p: {
+    series_id: string
+    episode_id: string
+    text: string
+    nickname?: string
+  }) =>
+    send<{ ok: boolean; local_only?: boolean; pushed?: boolean; error?: string }>(
+      '/api/sync/social',
+      'POST',
+      { kind: 'comment', ...p },
     ),
   /** 演员主页的作品列表（也用来核对同名演员是谁） */
   actorWorks: (userId: string, cursor = '') =>

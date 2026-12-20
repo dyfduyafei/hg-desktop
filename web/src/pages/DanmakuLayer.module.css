@@ -1,0 +1,40 @@
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 弹幕区域：水平居中贴合真实画面宽度，顶部起排，不压字幕 */
+.area {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  overflow: hidden;
+}
+
+.item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #fff;
+  will-change: transform;
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.9),
+    0 1px 3px rgba(0, 0, 0, 0.85),
+    0 0 10px rgba(0, 0, 0, 0.5);
+  visibility: hidden;
+}
+
+/* 本机发出的弹幕描一圈主题色，和官方弹幕区分开 */
+.local {
+  color: #ffd7de;
+  text-shadow:
+    0 0 2px rgba(240, 50, 77, 0.95),
+    0 1px 3px rgba(0, 0, 0, 0.9),
+    0 0 12px rgba(240, 50, 77, 0.55);
+}

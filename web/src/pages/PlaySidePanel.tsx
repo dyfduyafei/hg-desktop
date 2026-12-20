@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, img, type CommentItem, type Episode, type SeriesDetail } from '../api'
+import { api, img, type CommentItem, type DanmakuItem, type Episode, type SeriesDetail } from '../api'
 import { EmojiText } from '../app/emoji'
 import css from './PlaySidePanel.module.css'
 
@@ -17,6 +17,10 @@ type Props = {
   detail?: SeriesDetail | null
   seriesId: string
   episodeId?: string
+  danmaku: DanmakuItem[]
+  dmOn: boolean
+  onToggleDm: () => void
+  onSendDanmaku: (text: string) => Promise<boolean>
   onPick: (index: number) => void
   onClose: () => void
 }
@@ -29,6 +33,10 @@ export function PlaySidePanel({
   detail,
   seriesId,
   episodeId,
+  danmaku,
+  dmOn,
+  onToggleDm,
+  onSendDanmaku,
   onPick,
   onClose,
 }: Props) {
@@ -142,9 +150,101 @@ export function PlaySidePanel({
           />
         )}
 
-        {tab === 'danmaku' && <div className={css.placeholder}>弹幕功能即将接入</div>}
+        {tab === 'danmaku' && (
+          <DanmakuView
+            items={danmaku}
+            on={dmOn}
+            onToggle={onToggleDm}
+            onSend={onSendDanmaku}
+          />
+        )}
       </div>
     </aside>
+  )
+}
+
+/* ---------------- 弹幕 ---------------- */
+
+function clockOf(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const m = Math.floor(s / 60)
+  return `${m}:${String(s % 60).padStart(2, '0')}`
+}
+
+function DanmakuView({
+  items,
+  on,
+  onToggle,
+  onSend,
+}: {
+  items: DanmakuItem[]
+  on: boolean
+  onToggle: () => void
+  onSend: (text: string) => Promise<boolean>
+}) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [tip, setTip] = useState('')
+
+  const submit = async () => {
+    const body = text.trim()
+    if (!body || busy) return
+    setBusy(true)
+    const ok = await onSend(body)
+    setBusy(false)
+    if (ok) {
+      setText('')
+      setTip('已发送（仅本机可见）')
+      window.setTimeout(() => setTip(''), 2600)
+    } else {
+      setTip('发送失败，稍后再试')
+    }
+  }
+
+  return (
+    <div className={css.dm}>
+      <div className={css.dmBar}>
+        <span className={css.dmCount}>{items.length} 条</span>
+        <button className={`${css.pill} ${on ? css.pillOn : ''}`} onClick={onToggle}>
+          {on ? '弹幕开' : '弹幕关'}
+        </button>
+      </div>
+
+      <div className={css.dmSend}>
+        <input
+          className={css.dmInput}
+          value={text}
+          maxLength={60}
+          placeholder="发一条弹幕…"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void submit()
+            }
+            e.stopPropagation()
+          }}
+        />
+        <button className={css.dmBtn} disabled={!text.trim() || busy} onClick={submit}>
+          {busy ? '发送中' : '发送'}
+        </button>
+      </div>
+      <div className={css.dmHint}>{tip || '官方接口未开放，发出的弹幕只在本机可见'}</div>
+
+      {items.length === 0 ? (
+        <div className={css.placeholder}>这一集还没有弹幕</div>
+      ) : (
+        <div className={css.dmList}>
+          {items.map((d) => (
+            <div key={d.id} className={css.dmRow}>
+              <span className={css.dmTime}>{clockOf(d.offset_ms)}</span>
+              <span className={css.dmText}>{d.text}</span>
+              {d.local && <i className={css.dmLocal}>本地</i>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

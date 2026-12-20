@@ -4,6 +4,7 @@ import {
   accountApi,
   streamUrl,
   QUALITIES,
+  type DanmakuItem,
   type Episode,
   type PlayState,
   type Quality,
@@ -28,6 +29,7 @@ import {
 } from '../app/playback'
 import { ArtStage } from './ArtStage'
 import { PlaySidePanel } from './PlaySidePanel'
+import { DanmakuLayer } from './DanmakuLayer'
 import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
 
@@ -61,6 +63,11 @@ export function PlayPage() {
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
+  /* 视频原始分辨率：弹幕只飞在真实画面里，不铺到左右黑边 */
+  const [vidSize, setVidSize] = useState({ w: 720, h: 1280 })
+  /* 弹幕 */
+  const [dm, setDm] = useState<DanmakuItem[]>([])
+  const [dmOn, setDmOn] = useState(() => localStorage.getItem('hongguo.dmOn') !== '0')
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
@@ -301,6 +308,77 @@ export function PlayPage() {
     [eps, idx, seriesId, ep, flushProgress, pushHistory],
   )
 
+  /* ---------- 弹幕 ---------- */
+  /* 换集/拿到时长后拉一次；内核按 30 秒窗口并发取回再合并排序 */
+  useEffect(() => {
+    const id = ep?.id
+    if (!seriesId || !id) {
+      setDm([])
+      return
+    }
+    let alive = true
+    api
+      .danmaku(seriesId, id, duration || 300)
+      .then((r) => {
+        if (!alive) return
+        /* 内核按 30 秒窗口多工位并发拉，同一 id 会重复几份，这里去重 */
+        const seen = new Set<string>()
+        const list: DanmakuItem[] = []
+        for (const d of r.items ?? []) {
+          if (!d.text || seen.has(d.id)) continue
+          seen.add(d.id)
+          list.push(d)
+        }
+        setDm(list)
+      })
+      .catch(() => {
+        if (alive) setDm([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [seriesId, ep?.id, duration])
+
+  /* 每帧读一次真实播放时间，弹幕才会顺（currentRef 只有 4Hz） */
+  const getVideoTime = useCallback(() => {
+    const a = artRef.current
+    const t = a?.currentTime
+    return typeof t === 'number' && Number.isFinite(t) ? t : currentRef.current
+  }, [])
+
+  const toggleDm = useCallback(() => {
+    setDmOn((v) => {
+      localStorage.setItem('hongguo.dmOn', v ? '0' : '1')
+      return !v
+    })
+    pokeControls()
+  }, [pokeControls])
+
+  /* 发弹幕：官方写接口未通，内核落本地池，仅本机可见 */
+  const sendDm = useCallback(
+    async (text: string) => {
+      const body = text.trim()
+      if (!body || !ep) return false
+      const offset = Math.round((getVideoTime() || 0) * 1000)
+      try {
+        const r = await api.sendDanmaku({
+          series_id: seriesId,
+          episode_id: ep.id,
+          text: body,
+          offset_ms: offset,
+        })
+        if (r.item) {
+          const item: DanmakuItem = { ...r.item, offset_ms: offset, local: true }
+          setDm((prev) => [...prev, item].sort((a, b) => a.offset_ms - b.offset_ms))
+        }
+        return true
+      } catch {
+        return false
+      }
+    },
+    [ep, seriesId, getVideoTime],
+  )
+
   /* 返回：优先后退到进入播放前的页面（详情/历史），不再 push 一条新详情，
      否则历史栈会变成 详情→播放→详情，浏览器后退又回到播放，形成循环。
      直达/无历史可退时，用 replace 落到详情（同样不新增栈）。 */
@@ -426,6 +504,8 @@ export function PlayPage() {
       setDuration(d)
       if (ep) saveDuration(ep.id, d)
     }
+    const v = a.video as HTMLVideoElement | undefined
+    if (v?.videoWidth && v?.videoHeight) setVidSize({ w: v.videoWidth, h: v.videoHeight })
     const start = seekAtRef.current
     if (start > 3 && d > 0 && start < d - 2) {
       a.currentTime = start
@@ -541,6 +621,16 @@ export function PlayPage() {
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onEnded={handleEnded}
+          />
+        )}
+
+        {/* 弹幕层：在画面内核之上、HUD 之下，不拦鼠标 */}
+        {dmOn && phase === 'ready' && dm.length > 0 && (
+          <DanmakuLayer
+            items={dm}
+            getTime={getVideoTime}
+            videoW={vidSize.w}
+            videoH={vidSize.h}
           />
         )}
 
@@ -737,6 +827,15 @@ export function PlayPage() {
               </button>
 
               <button
+                className={`${css.textBtn} ${dmOn ? css.textBtnOn : ''}`}
+                onClick={toggleDm}
+                aria-pressed={dmOn}
+                title={dmOn ? '关闭弹幕' : '打开弹幕'}
+              >
+                弹幕{dmOn ? (dm.length ? ` ${dm.length}` : '') : ' 关'}
+              </button>
+
+              <button
                 className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
                 onClick={() => {
                   setShowEps((v) => !v)
@@ -768,6 +867,10 @@ export function PlayPage() {
           detail={detail}
           seriesId={seriesId}
           episodeId={ep?.id}
+          danmaku={dm}
+          dmOn={dmOn}
+          onToggleDm={toggleDm}
+          onSendDanmaku={sendDm}
           onPick={goEp}
           onClose={() => setShowEps(false)}
         />
