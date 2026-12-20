@@ -11,7 +11,13 @@ import type { Quality } from '../api'
 const PROGRESS_KEY = 'hongguo.progress'
 const DUR_KEY = 'hongguo.progress.dur'
 const QUALITY_KEY = 'hg.play.quality'
+// 倍速 / 自动连播沿用旧工程 key 与默认值（旧版默认 1.25×、连播开）
+const RATE_KEY = 'hongguo.rate'
+const AUTO_NEXT_KEY = 'hongguo.autoNext'
 const MAX_ENTRIES = 500
+
+export const PLAY_RATES = [0.75, 1, 1.25, 1.5, 2] as const
+export type PlayRate = (typeof PLAY_RATES)[number]
 
 function readMap(key: string): Record<string, number> {
   try {
@@ -69,6 +75,32 @@ export function loadQuality(): Quality {
 export function saveQuality(q: Quality) {
   try {
     localStorage.setItem(QUALITY_KEY, q)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadRate(): PlayRate {
+  const r = Number(localStorage.getItem(RATE_KEY))
+  return (PLAY_RATES as readonly number[]).includes(r) ? (r as PlayRate) : 1.25
+}
+
+export function saveRate(r: number) {
+  try {
+    localStorage.setItem(RATE_KEY, String(r))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadAutoNext(): boolean {
+  // 旧版默认开：只有显式存了 '0' 才关
+  return localStorage.getItem(AUTO_NEXT_KEY) !== '0'
+}
+
+export function saveAutoNext(on: boolean) {
+  try {
+    localStorage.setItem(AUTO_NEXT_KEY, on ? '1' : '0')
   } catch {
     /* ignore */
   }

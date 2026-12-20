@@ -12,14 +12,22 @@ import {
 import { replaceNavigate, useRoute } from '../app/router'
 import {
   fmtClock,
+  loadAutoNext,
   loadDuration,
   loadPosition,
   loadQuality,
+  loadRate,
   notifyHistoryChanged,
+  PLAY_RATES,
+  saveAutoNext,
   saveDuration,
   savePosition,
   saveQuality,
+  saveRate,
+  type PlayRate,
 } from '../app/playback'
+import { ArtStage } from './ArtStage'
+import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
 
 type Phase = 'meta' | 'preparing' | 'ready' | 'error'
@@ -41,6 +49,8 @@ export function PlayPage() {
   const [metaErr, setMetaErr] = useState('')
 
   const [quality, setQuality] = useState<Quality>(loadQuality)
+  const [rate, setRate] = useState<PlayRate>(loadRate)
+  const [autoNext, setAutoNext] = useState<boolean>(loadAutoNext)
   const [phase, setPhase] = useState<Phase>('meta')
   const [prep, setPrep] = useState(0)
   const [errMsg, setErrMsg] = useState('')
@@ -55,9 +65,10 @@ export function PlayPage() {
 
   const [showEps, setShowEps] = useState(false)
   const [showQuality, setShowQuality] = useState(false)
+  const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
 
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const artRef = useRef<Artplayer | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
   const seekAtRef = useRef(0)
   const currentRef = useRef(0)
@@ -240,12 +251,14 @@ export function PlayPage() {
     setControlsOn(true)
     window.clearTimeout(hideTimer.current)
     hideTimer.current = window.setTimeout(() => {
-      if (videoRef.current && !videoRef.current.paused && !showEps && !showQuality) {
+      const a = artRef.current
+      if (a && a.video && !a.video.paused && !showEps && !showQuality && !showRate) {
         setControlsOn(false)
         setShowQuality(false)
+        setShowRate(false)
       }
     }, 3000)
-  }, [showEps, showQuality])
+  }, [showEps, showQuality, showRate])
 
   useEffect(() => {
     pokeControls()
@@ -253,23 +266,20 @@ export function PlayPage() {
   }, [playing, phase, pokeControls])
 
   const togglePlay = useCallback(() => {
-    const v = videoRef.current
-    if (!v || phase !== 'ready') return
-    if (v.paused) void v.play().catch(() => undefined)
-    else v.pause()
+    const a = artRef.current
+    if (!a || phase !== 'ready') return
+    if (a.video?.paused) void a.play().catch(() => undefined)
+    else a.pause()
   }, [phase])
 
-  const seekTo = useCallback(
-    (sec: number) => {
-      const v = videoRef.current
-      const d = durationRef.current || v?.duration || 0
-      const t = Math.min(Math.max(0, sec), d)
-      currentRef.current = t
-      setCurrent(t)
-      if (v && Number.isFinite(v.duration)) v.currentTime = t
-    },
-    [],
-  )
+  const seekTo = useCallback((sec: number) => {
+    const a = artRef.current
+    const d = durationRef.current || a?.duration || 0
+    const t = Math.min(Math.max(0, sec), d)
+    currentRef.current = t
+    setCurrent(t)
+    if (a && Number.isFinite(a.duration)) a.currentTime = t
+  }, [])
 
   const goEp = useCallback(
     (target: number) => {
@@ -279,6 +289,7 @@ export function PlayPage() {
         pushHistory(ep.id, currentRef.current, durationRef.current, ep.number)
       }
       setShowQuality(false)
+      setShowRate(false)
       setShowEps(false)
       setIdx(target)
       const e = eps[target]
@@ -319,9 +330,10 @@ export function PlayPage() {
       if (e.key === 'Escape') {
         setShowEps(false)
         setShowQuality(false)
+        setShowRate(false)
         return
       }
-      if (showEps || showQuality) return
+      if (showEps || showQuality || showRate) return
       if (e.code === 'Space') {
         e.preventDefault()
         togglePlay()
@@ -336,7 +348,7 @@ export function PlayPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate])
 
   /* 选集面板打开时把当前集滚到可见区 */
   const epGridRef = useRef<HTMLDivElement | null>(null)
@@ -346,15 +358,18 @@ export function PlayPage() {
     el?.scrollIntoView({ block: 'center' })
   }, [showEps])
 
-  const onTimeUpdate = () => {
-    const v = videoRef.current
-    if (!v) return
-    const t = v.currentTime
-    const d = v.duration || 0
+  const handleTime = (a: Artplayer) => {
+    const t = a.currentTime || 0
+    const d = a.duration || 0
     setCurrent(t)
+    const v = a.video as HTMLVideoElement | undefined
     if (d > 0) {
       setDuration(d)
-      setBuffered(v.buffered.length ? v.buffered.end(v.buffered.length - 1) / d : 0)
+      try {
+        setBuffered(v && v.buffered.length ? v.buffered.end(v.buffered.length - 1) / d : 0)
+      } catch {
+        /* buffered 区间在 seek 瞬间可能失效，忽略 */
+      }
     }
     const now = Date.now()
     if (now - lastSaveRef.current > SAVE_INTERVAL) {
@@ -370,26 +385,51 @@ export function PlayPage() {
     }
   }
 
-  const onLoadedMeta = () => {
-    const v = videoRef.current
-    if (!v) return
-    const d = v.duration || 0
+  const handleMeta = (a: Artplayer) => {
+    const d = a.duration || 0
     if (d > 0) {
       setDuration(d)
       if (ep) saveDuration(ep.id, d)
     }
     const start = seekAtRef.current
     if (start > 3 && d > 0 && start < d - 2) {
-      v.currentTime = start
+      a.currentTime = start
+      currentRef.current = start
       setCurrent(start)
     }
-    void v.play().catch(() => {
+    void a.play?.().catch(() => {
       /* 自动播放被拦：显示大播放按钮，等用户点 */
     })
   }
 
-  const onEnded = () => {
-    if (idx < eps.length - 1) goEp(idx + 1)
+  const handleEnded = () => {
+    if (autoNext && idx < eps.length - 1) goEp(idx + 1)
+  }
+
+  const changeRate = (r: PlayRate) => {
+    setRate(r)
+    saveRate(r)
+    setShowRate(false)
+  }
+
+  const toggleAutoNext = () => {
+    setAutoNext((v) => {
+      saveAutoNext(!v)
+      return !v
+    })
+  }
+
+  const toggleFullscreen = () => {
+    const a = artRef.current
+    if (!a) return
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+    else {
+      try {
+        a.fullscreen = true
+      } catch {
+        /* 内核全屏不可用时忽略 */
+      }
+    }
   }
 
   const changeQuality = (q: Quality) => {
@@ -442,24 +482,20 @@ export function PlayPage() {
       onMouseLeave={() => playing && setControlsOn(false)}
     >
       {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
-      <div className={css.stage} onClick={togglePlay} onDoubleClick={() => {
-        const el = videoRef.current
-        if (!el) return
-        if (document.fullscreenElement) void document.exitFullscreen()
-        else void el.requestFullscreen?.().catch(() => undefined)
-      }}>
-        {src && (
-          <video
-            ref={videoRef}
-            className={css.video}
-            src={src}
-            playsInline
-            preload="auto"
-            onTimeUpdate={onTimeUpdate}
-            onLoadedMetadata={onLoadedMeta}
+      <div className={css.stage} onClick={togglePlay} onDoubleClick={toggleFullscreen}>
+        {phase === 'ready' && src && ep && (
+          <ArtStage
+            key={`${ep.id}-${quality}`}
+            url={src}
+            rate={rate}
+            onReady={(a) => {
+              artRef.current = a
+            }}
+            onMeta={handleMeta}
+            onTime={handleTime}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
-            onEnded={onEnded}
+            onEnded={handleEnded}
           />
         )}
 
@@ -591,9 +627,38 @@ export function PlayPage() {
             <div className={css.btnRight}>
               <div className={css.menuWrap}>
                 <button
+                  className={`${css.textBtn} ${showRate ? css.textBtnOn : ''}`}
+                  onClick={() => {
+                    setShowRate((v) => !v)
+                    setShowQuality(false)
+                    setShowEps(false)
+                    pokeControls()
+                  }}
+                >
+                  {rate}×
+                </button>
+                {showRate && (
+                  <div className={css.qualityMenu}>
+                    {PLAY_RATES.map((r) => (
+                      <button
+                        key={r}
+                        className={`${css.qualityItem} ${r === rate ? css.qualityOn : ''}`}
+                        onClick={() => changeRate(r)}
+                      >
+                        {r}×
+                        {r === rate && <span className={css.check}>✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={css.menuWrap}>
+                <button
                   className={`${css.textBtn} ${showQuality ? css.textBtnOn : ''}`}
                   onClick={() => {
                     setShowQuality((v) => !v)
+                    setShowRate(false)
                     setShowEps(false)
                     pokeControls()
                   }}
@@ -616,11 +681,22 @@ export function PlayPage() {
                   </div>
                 )}
               </div>
+
+              <button
+                className={`${css.textBtn} ${autoNext ? css.textBtnOn : ''}`}
+                onClick={toggleAutoNext}
+                aria-pressed={autoNext}
+                title="自动连播下一集"
+              >
+                连播
+              </button>
+
               <button
                 className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
                 onClick={() => {
                   setShowEps((v) => !v)
                   setShowQuality(false)
+                  setShowRate(false)
                   pokeControls()
                 }}
               >

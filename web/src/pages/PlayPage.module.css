@@ -28,6 +28,27 @@
   background: #000;
 }
 
+/* ArtPlayer 内核：填满舞台，自带 UI 全部隐藏（控件/中央键/点击层由 React HUD 接管） */
+.stage :global(.hg-art-host) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stage :global(.art-player) {
+  width: 100% !important;
+  height: 100% !important;
+  background: #000;
+}
+.stage :global(.art-video) {
+  object-fit: contain;
+}
+.stage :global(.art-bottom),
+.stage :global(.art-mask),
+.stage :global(.art-state) {
+  display: none !important;
+}
+
 /* ---------- 居中状态：准备 / 失败 ---------- */
 .center {
   position: absolute;
