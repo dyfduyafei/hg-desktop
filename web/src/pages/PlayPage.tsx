@@ -9,7 +9,7 @@ import {
   type Quality,
   type SeriesDetail,
 } from '../api'
-import { navigate, useRoute } from '../app/router'
+import { replaceNavigate, useRoute } from '../app/router'
 import {
   fmtClock,
   loadDuration,
@@ -290,6 +290,29 @@ export function PlayPage() {
     [eps, idx, seriesId, ep, flushProgress, pushHistory],
   )
 
+  /* 返回：优先后退到进入播放前的页面（详情/历史），不再 push 一条新详情，
+     否则历史栈会变成 详情→播放→详情，浏览器后退又回到播放，形成循环。
+     直达/无历史可退时，用 replace 落到详情（同样不新增栈）。 */
+  const exitPlayer = useCallback(() => {
+    const fallback = `/series/${seriesId}`
+    if (window.history.length <= 1) {
+      replaceNavigate(fallback)
+      return
+    }
+    let moved = false
+    const onHash = () => {
+      moved = true
+    }
+    window.addEventListener('hashchange', onHash, { once: true })
+    window.history.back()
+    window.setTimeout(() => {
+      window.removeEventListener('hashchange', onHash)
+      if (!moved && window.location.hash.startsWith('#/play')) {
+        replaceNavigate(fallback)
+      }
+    }, 350)
+  }, [seriesId])
+
   /* 键盘：空格播放暂停，←/→ 快退快进，Esc 关面板 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -463,7 +486,7 @@ export function PlayPage() {
               <button className={css.primaryBtn} onClick={retry}>
                 重试
               </button>
-              <button className={css.ghostBtn} onClick={() => navigate(`/series/${seriesId}`)}>
+              <button className={css.ghostBtn} onClick={exitPlayer}>
                 返回详情
               </button>
             </div>
@@ -476,7 +499,7 @@ export function PlayPage() {
             <div className={css.centerTitle}>剧集信息加载失败</div>
             <div className={css.centerSub}>{metaErr}</div>
             <div className={css.centerBtns}>
-              <button className={css.primaryBtn} onClick={() => navigate(`/series/${seriesId}`)}>
+              <button className={css.primaryBtn} onClick={exitPlayer}>
                 返回详情
               </button>
             </div>
@@ -497,7 +520,7 @@ export function PlayPage() {
       <div className={`${css.top} ${controlsOn ? '' : css.fadeOut}`}>
         <div className={css.topScrim} />
         <div className={css.topRow}>
-          <button className={css.iconBtn} onClick={() => navigate(`/series/${seriesId}`)} aria-label="返回">
+          <button className={css.iconBtn} onClick={exitPlayer} aria-label="返回">
             <svg viewBox="0 0 24 24" width="20" height="20">
               <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2"
                 strokeLinecap="round" strokeLinejoin="round" />

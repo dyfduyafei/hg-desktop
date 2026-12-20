@@ -41,6 +41,13 @@ export function navigate(to: string) {
   }
 }
 
+/** 替换当前历史条目（不新增栈），用于播放页返回兜底等避免历史循环的场景 */
+export function replaceNavigate(to: string) {
+  const target = to.startsWith('#') ? to.slice(1) : to
+  window.history.replaceState(window.history.state, '', `#${target}`)
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(parseHash)
   useEffect(() => {
