@@ -3,12 +3,12 @@
   /* 中间工作区：左播放卡 + 右信息面板，浮在浅灰内容底上。
      左边让出常驻悬浮 rail（12+56，再留 24 呼吸 = 92），顶上同样让出顶栏
      并留 24 呼吸，播放器不侵占导航区与标题栏区。 */
-  top: 24px;
-  right: var(--content-pad-x);
-  bottom: 12px;
-  left: var(--content-pad-l);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
   display: flex;
-  gap: 12px;
+  gap: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.92);
   user-select: none;
@@ -20,8 +20,8 @@
   min-width: 0;
   min-height: 0;
   background: #000;
-  border-radius: var(--r-panel);
-  box-shadow: var(--shadow-float);
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -32,7 +32,7 @@
   flex: 0 0 auto;
   width: 0;
   min-height: 0;
-  margin-left: -12px;
+  margin-left: 0;
   overflow: hidden;
   transition:
     width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1),
@@ -42,6 +42,13 @@
 .sideDrawerOpen {
   width: 348px;
   margin-left: 0;
+}
+
+/* 抽屉顶边与顶栏直接相接：去掉上圆角和上边框，避免露出下方灰底两个角 */
+.sideDrawer > * {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top: 0;
 }
 
 .hideCursor,

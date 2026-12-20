@@ -187,3 +187,11 @@ export function loadBoostOn(): boolean {
 export function saveBoostOn(on: boolean) {
   localStorage.setItem(BOOST_ON_KEY, on ? '1' : '0')
 }
+
+/** 进入播放页时是否默认展开右侧抽屉；默认开，只有显式存 '0' 才关 */
+export function loadDrawerOpen(): boolean {
+  return localStorage.getItem('hg.play.drawer') !== '0'
+}
+export function saveDrawerOpen(on: boolean) {
+  localStorage.setItem('hg.play.drawer', on ? '1' : '0')
+}

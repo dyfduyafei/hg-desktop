@@ -16,6 +16,7 @@
   --rail-w: 56px;             /* 收起态：10 内边距 + 36 图标列 */
   --rail-w-open: 112px;       /* 悬停展开：图标 + 两个汉字 */
   --rail-left: 12px;
+  --rail-gap: 12px;           /* 栏右边界到内容/参考线的呼吸，与左边距对称 */
   --rail-radius: 20px;
   --rail-bg: rgba(255, 255, 255, 0.62);
   --rail-active: rgba(0, 0, 0, 0.06);

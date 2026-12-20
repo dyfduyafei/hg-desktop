@@ -35,7 +35,7 @@
 .body::before {
   content: '';
   position: absolute;
-  left: calc(var(--rail-left) + var(--rail-w));
+  left: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
   top: 0;
   bottom: 0;
   width: 1px;

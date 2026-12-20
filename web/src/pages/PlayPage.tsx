@@ -18,6 +18,7 @@ import {
   loadBoostOn,
   loadDefQuality,
   loadDefRate,
+  loadDrawerOpen,
   loadDuration,
   loadHudHide,
   loadPosition,
@@ -28,6 +29,7 @@ import {
   saveBoostOn,
   saveDefQuality,
   saveDefRate,
+  saveDrawerOpen,
   saveDuration,
   saveHudHide,
   savePosition,
@@ -126,6 +128,7 @@ export function PlayPage() {
   const [hudHide, setHudHide] = useState<number>(loadHudHide)
   const [boostOn, setBoostOn] = useState<boolean>(loadBoostOn)
   const [boostMul, setBoostMul] = useState<number>(loadBoostMul)
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(loadDrawerOpen)
   const [boosting, setBoosting] = useState(false)
   const [showPlaySet, setShowPlaySet] = useState(false)
   const [phase, setPhase] = useState<Phase>('meta')
@@ -176,7 +179,7 @@ export function PlayPage() {
     }
   }, [clean])
 
-  const [showEps, setShowEps] = useState(true)
+  const [showEps, setShowEps] = useState<boolean>(drawerOpen)
   const [showQuality, setShowQuality] = useState(false)
   const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
@@ -695,6 +698,10 @@ export function PlayPage() {
     setBoostMul(v)
     saveBoostMul(v)
   }
+  const patchDrawerOpen = (on: boolean) => {
+    setDrawerOpen(on)
+    saveDrawerOpen(on)
+  }
   const patchDefRate = (r: number) => {
     setDefRate(r)
     saveDefRate(r)
@@ -711,6 +718,7 @@ export function PlayPage() {
     setBoostMul(3); saveBoostMul(3)
     setDefRate(1.25); saveDefRate(1.25)
     setDefQuality('720p'); saveDefQuality('720p')
+    setDrawerOpen(true); saveDrawerOpen(true)
     setRate(1.25)
     setQuality('720p')
     pokeControls()
@@ -1432,6 +1440,18 @@ export function PlayPage() {
                     )}
 
                     <div className={css.psGroup}>默认（下次打开剧集生效）</div>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>默认打开抽屉</span>
+                      <button
+                        className={`${css.dmSw} ${drawerOpen ? css.dmSwOn : ''}`}
+                        onClick={() => patchDrawerOpen(!drawerOpen)}
+                        aria-pressed={drawerOpen}
+                        aria-label="进入播放页默认打开右侧抽屉"
+                      >
+                        <i />
+                      </button>
+                    </div>
 
                     <label className={css.dmSlider}>
                       <span>默认倍速<em>{defRate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
