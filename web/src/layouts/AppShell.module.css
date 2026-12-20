@@ -52,3 +52,9 @@
   background: var(--bg);
   overflow: hidden;
 }
+
+/* 播放态：隐藏正文左右参考线，避免 1px 竖线压在黑底播放器上 */
+.bodyPlay::before,
+.bodyPlay::after {
+  display: none;
+}

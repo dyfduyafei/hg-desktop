@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useRoute, navigate } from './app/router'
 import { silentCheck, shouldNotify, markNotified } from './app/update'
 import { AppShell } from './layouts/AppShell'
-import { PlayPage } from './pages/PlayPage'
 
 export default function App() {
   const route = useRoute()
@@ -29,11 +28,8 @@ export default function App() {
     }
   }, [route.path])
 
-  // 播放页是独立全屏沉浸布局，不套侧栏/顶栏
-  if (route.group === 'play') {
-    return <PlayPage />
-  }
-
+  // 播放页同样套在 AppShell 中间内容区里（见 AppShell 对 play 分组的处理），
+  // 不再作为脱离侧栏/顶栏的独立全屏路由。
   return (
     <>
       <AppShell route={route} />

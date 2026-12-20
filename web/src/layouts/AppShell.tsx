@@ -15,6 +15,7 @@ import { SeriesPage } from '../pages/SeriesPage'
 import { ActorPage } from '../pages/ActorPage'
 import { SearchPage } from '../pages/SearchPage'
 import { SettingsPage } from '../pages/SettingsPage'
+import { PlayPage } from '../pages/PlayPage'
 import css from './AppShell.module.css'
 
 /** 按缓存分组渲染常驻页面。新增页面在这里登记即可。 */
@@ -51,15 +52,22 @@ export function AppShell({ route }: { route: Route }) {
     void refreshAccount()
   }, [refreshAccount])
 
+  const isPlay = route.group === 'play'
+
   return (
     <div className={css.shell}>
       {/* 仅浏览器预览：补一组假红绿灯，方便对比顶栏对齐 */}
       <FakeTrafficLights />
       <LoginSheet />
       <TopBar />
-      <div className={css.body}>
+      <div className={`${css.body} ${isPlay ? css.bodyPlay : ''}`}>
         <main className={css.viewport}>
-          <KeepAlive group={route.group} renderGroup={renderGroup} />
+          {isPlay ? (
+            // 播放页不进 KeepAlive：切走即卸载，销毁 ArtPlayer 并落盘/同步进度
+            <PlayPage />
+          ) : (
+            <KeepAlive group={route.group} renderGroup={renderGroup} />
+          )}
         </main>
         {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出 */}
         <SideNav />
