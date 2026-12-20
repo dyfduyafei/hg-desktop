@@ -64,3 +64,12 @@
 .bodyPlay::after {
   display: none;
 }
+
+/* 开发选项：播放设置里打开「显示参考线」时，把播放页的竖线也画出来 */
+:global(html[data-hg-guides='1']) .bodyPlay::before,
+:global(html[data-hg-guides='1']) .bodyPlay::after {
+  display: block;
+  width: 1px;
+  background: rgba(240, 50, 77, 0.72);
+  z-index: 60;
+}

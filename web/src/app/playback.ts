@@ -195,3 +195,11 @@ export function loadDrawerOpen(): boolean {
 export function saveDrawerOpen(on: boolean) {
   localStorage.setItem('hg.play.drawer', on ? '1' : '0')
 }
+
+/** 开发选项：显示布局参考线；默认关 */
+export function loadGuides(): boolean {
+  return localStorage.getItem('hg.dev.guides') === '1'
+}
+export function saveGuides(on: boolean) {
+  localStorage.setItem('hg.dev.guides', on ? '1' : '0')
+}

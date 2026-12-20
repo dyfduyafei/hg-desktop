@@ -20,6 +20,7 @@ import {
   loadDefRate,
   loadDrawerOpen,
   loadDuration,
+  loadGuides,
   loadHudHide,
   loadPosition,
   notifyHistoryChanged,
@@ -31,6 +32,7 @@ import {
   saveDefRate,
   saveDrawerOpen,
   saveDuration,
+  saveGuides,
   saveHudHide,
   savePosition,
 } from '../app/playback'
@@ -129,6 +131,8 @@ export function PlayPage() {
   const [boostOn, setBoostOn] = useState<boolean>(loadBoostOn)
   const [boostMul, setBoostMul] = useState<number>(loadBoostMul)
   const [drawerOpen, setDrawerOpen] = useState<boolean>(loadDrawerOpen)
+  /* 开发选项：显示布局参考线 */
+  const [guides, setGuides] = useState<boolean>(loadGuides)
   const [boosting, setBoosting] = useState(false)
   const [showPlaySet, setShowPlaySet] = useState(false)
   const [phase, setPhase] = useState<Phase>('meta')
@@ -178,6 +182,16 @@ export function PlayPage() {
       delete el.dataset.hgClean
     }
   }, [clean])
+
+  /* 开发选项：开参考线时通知外壳把播放页的竖线画出来 */
+  useEffect(() => {
+    const el = document.documentElement
+    if (guides) el.dataset.hgGuides = '1'
+    else delete el.dataset.hgGuides
+    return () => {
+      delete el.dataset.hgGuides
+    }
+  }, [guides])
 
   const [showEps, setShowEps] = useState<boolean>(drawerOpen)
   const [showQuality, setShowQuality] = useState(false)
@@ -697,6 +711,10 @@ export function PlayPage() {
   const patchBoostMul = (v: number) => {
     setBoostMul(v)
     saveBoostMul(v)
+  }
+  const patchGuides = (on: boolean) => {
+    setGuides(on)
+    saveGuides(on)
   }
   const patchDrawerOpen = (on: boolean) => {
     setDrawerOpen(on)
@@ -1476,6 +1494,20 @@ export function PlayPage() {
                           </button>
                         ))}
                       </div>
+                    </div>
+
+                    <div className={css.psGroup}>开发</div>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>显示参考线</span>
+                      <button
+                        className={`${css.dmSw} ${guides ? css.dmSwOn : ''}`}
+                        onClick={() => patchGuides(!guides)}
+                        aria-pressed={guides}
+                        aria-label="显示布局参考线"
+                      >
+                        <i />
+                      </button>
                     </div>
 
                     <div className={css.dmMenuHint}>倍速与清晰度切换立即生效；默认项仅对新打开的剧集生效。</div>
