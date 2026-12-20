@@ -14,18 +14,23 @@ import { replaceNavigate, useRoute } from '../app/router'
 import {
   fmtClock,
   loadAutoNext,
+  loadBoostMul,
+  loadBoostOn,
+  loadDefQuality,
+  loadDefRate,
   loadDuration,
+  loadHudHide,
   loadPosition,
-  loadQuality,
-  loadRate,
   notifyHistoryChanged,
   PLAY_RATES,
   saveAutoNext,
+  saveBoostMul,
+  saveBoostOn,
+  saveDefQuality,
+  saveDefRate,
   saveDuration,
+  saveHudHide,
   savePosition,
-  saveQuality,
-  saveRate,
-  type PlayRate,
 } from '../app/playback'
 import { ArtStage } from './ArtStage'
 import { PlaySidePanel } from './PlaySidePanel'
@@ -112,9 +117,17 @@ export function PlayPage() {
   const [idx, setIdx] = useState(0)
   const [metaErr, setMetaErr] = useState('')
 
-  const [quality, setQuality] = useState<Quality>(loadQuality)
-  const [rate, setRate] = useState<PlayRate>(loadRate)
+  /* 当前倍速/清晰度只在本次播放生效，初值取「默认」；切换不回写默认 */
+  const [defRate, setDefRate] = useState<number>(loadDefRate)
+  const [defQuality, setDefQuality] = useState<Quality>(loadDefQuality)
+  const [quality, setQuality] = useState<Quality>(defQuality)
+  const [rate, setRate] = useState<number>(defRate)
   const [autoNext, setAutoNext] = useState<boolean>(loadAutoNext)
+  const [hudHide, setHudHide] = useState<number>(loadHudHide)
+  const [boostOn, setBoostOn] = useState<boolean>(loadBoostOn)
+  const [boostMul, setBoostMul] = useState<number>(loadBoostMul)
+  const [boosting, setBoosting] = useState(false)
+  const [showPlaySet, setShowPlaySet] = useState(false)
   const [phase, setPhase] = useState<Phase>('meta')
   const [prep, setPrep] = useState(0)
   const [errMsg, setErrMsg] = useState('')
@@ -350,24 +363,31 @@ export function PlayPage() {
   const pokeControls = useCallback(() => {
     setControlsOn(true)
     window.clearTimeout(hideTimer.current)
+    /* 0 = 常显：不排自动隐藏定时器 */
+    if (hudHide <= 0) return
     hideTimer.current = window.setTimeout(() => {
       const a = artRef.current
-      /* 弹幕设置/发送条打开时钉住控件，别让用户填到一半消失 */
+      /* 弹幕/播放设置/发送条打开时钉住控件，别让用户填到一半消失 */
       if (
         a && a.video && !a.video.paused &&
-        !showEps && !showQuality && !showRate && !showDmSet && !dmFocus
+        !showEps && !showQuality && !showRate && !showDmSet && !showPlaySet && !dmFocus
       ) {
         setControlsOn(false)
         setShowQuality(false)
         setShowRate(false)
       }
-    }, 3000)
-  }, [showEps, showQuality, showRate, showDmSet, dmFocus])
+    }, hudHide * 1000)
+  }, [showEps, showQuality, showRate, showDmSet, showPlaySet, dmFocus, hudHide])
 
   useEffect(() => {
     pokeControls()
     return () => window.clearTimeout(hideTimer.current)
   }, [playing, phase, pokeControls])
+
+  /* 播放设置与其它弹层互斥：打开任一旧菜单时收起设置面板 */
+  useEffect(() => {
+    if (showRate || showQuality || showDmSet) setShowPlaySet(false)
+  }, [showRate, showQuality, showDmSet])
 
   const togglePlay = useCallback(() => {
     const a = artRef.current
@@ -554,6 +574,7 @@ export function PlayPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showPlaySet) return setShowPlaySet(false)
         if (showDmSet) return setShowDmSet(false)
         if (showQuality) return setShowQuality(false)
         if (showRate) return setShowRate(false)
@@ -588,7 +609,7 @@ export function PlayPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, clean, stepEp])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -647,9 +668,9 @@ export function PlayPage() {
     if (autoNext && idx < eps.length - 1) goEp(idx + 1)
   }
 
-  const changeRate = (r: PlayRate) => {
+  /* 当前倍速/清晰度只作用于本次，不回写默认 */
+  const changeRate = (r: number) => {
     setRate(r)
-    saveRate(r)
     setShowRate(false)
   }
 
@@ -658,6 +679,89 @@ export function PlayPage() {
       saveAutoNext(!v)
       return !v
     })
+  }
+
+  const patchHudHide = (s: number) => {
+    setHudHide(s)
+    saveHudHide(s)
+    pokeControls()
+  }
+  const patchBoostOn = (on: boolean) => {
+    setBoostOn(on)
+    saveBoostOn(on)
+    if (!on) endBoost()
+  }
+  const patchBoostMul = (v: number) => {
+    setBoostMul(v)
+    saveBoostMul(v)
+  }
+  const patchDefRate = (r: number) => {
+    setDefRate(r)
+    saveDefRate(r)
+  }
+  const patchDefQuality = (q: Quality) => {
+    setDefQuality(q)
+    saveDefQuality(q)
+  }
+
+  const resetPlaySet = () => {
+    setAutoNext(true); saveAutoNext(true)
+    setHudHide(3); saveHudHide(3)
+    setBoostOn(true); saveBoostOn(true)
+    setBoostMul(3); saveBoostMul(3)
+    setDefRate(1.25); saveDefRate(1.25)
+    setDefQuality('720p'); saveDefQuality('720p')
+    setRate(1.25)
+    setQuality('720p')
+    pokeControls()
+  }
+
+  /* ---------- 长按画面临时倍速 ---------- */
+  const pressTimer = useRef<number | undefined>(undefined)
+  const longFired = useRef(false)
+  const pressXY = useRef({ x: 0, y: 0 })
+  const savedRate = useRef(1)
+
+  const clearPressTimer = () => window.clearTimeout(pressTimer.current)
+
+  const endBoost = useCallback(() => {
+    clearPressTimer()
+    const a = artRef.current
+    if (a?.video && boosting) {
+      a.playbackRate = savedRate.current
+    }
+    if (boosting) setBoosting(false)
+  }, [boosting])
+
+  const onStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!boostOn || e.button !== 0 || !playing) return
+    longFired.current = false
+    pressXY.current = { x: e.clientX, y: e.clientY }
+    clearPressTimer()
+    pressTimer.current = window.setTimeout(() => {
+      const a = artRef.current
+      if (!a?.video) return
+      longFired.current = true
+      savedRate.current = a.playbackRate || rate
+      a.playbackRate = boostMul
+      setBoosting(true)
+    }, 260)
+  }
+  const onStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pressTimer.current == null || longFired.current) return
+    const dx = e.clientX - pressXY.current.x
+    const dy = e.clientY - pressXY.current.y
+    if (Math.hypot(dx, dy) > 10) clearPressTimer()
+  }
+  const onStagePointerUp = () => {
+    clearPressTimer()
+    if (longFired.current) {
+      const a = artRef.current
+      if (a?.video) a.playbackRate = savedRate.current
+      setBoosting(false)
+      /* 吞掉长按后紧随的 click，避免触发暂停；click 里也会兜底 */
+      window.setTimeout(() => { longFired.current = false }, 0)
+    }
   }
 
   const toggleFullscreen = () => {
@@ -675,7 +779,6 @@ export function PlayPage() {
 
   const changeQuality = (q: Quality) => {
     setQuality(q)
-    saveQuality(q)
     setShowQuality(false)
     // effect 依赖 quality 会重新 prepare；进度按 episodeId 已落盘，ready 后自动 seek
   }
@@ -736,6 +839,11 @@ export function PlayPage() {
       <div
         className={css.stage}
         onClick={() => {
+          /* 长按倍速松手后的 click 不触发暂停/退出清屏 */
+          if (longFired.current) {
+            longFired.current = false
+            return
+          }
           if (clean) {
             setClean(false)
             pokeControls()
@@ -744,6 +852,11 @@ export function PlayPage() {
           togglePlay()
         }}
         onDoubleClick={toggleFullscreen}
+        onPointerDown={onStagePointerDown}
+        onPointerMove={onStagePointerMove}
+        onPointerUp={onStagePointerUp}
+        onPointerCancel={onStagePointerUp}
+        onPointerLeave={onStagePointerUp}
       >
         {phase === 'ready' && src && ep && (
           <ArtStage
@@ -774,6 +887,16 @@ export function PlayPage() {
             areaRatio={dmSet.area}
             laneCap={dmSet.lanes}
           />
+        )}
+
+        {/* 长按倍速提示 */}
+        {boosting && (
+          <div className={css.boostHud}>
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path d="M5 5l8 7-8 7zM14 5l8 7-8 7z" fill="currentColor" />
+            </svg>
+            {boostMul}× 快进中
+          </div>
         )}
 
         {/* 准备中 */}
@@ -1209,11 +1332,136 @@ export function PlayPage() {
                   setShowDmSet(false)
                   setShowQuality(false)
                   setShowRate(false)
+                  setShowPlaySet(false)
                 }}
                 title="清屏（只看画面，点画面或 Esc 恢复）"
               >
                 清屏
               </button>
+
+              <div className={css.menuWrap}>
+                <button
+                  className={`${css.textBtn} ${showPlaySet ? css.textBtnOn : ''}`}
+                  onClick={() => {
+                    setShowPlaySet((v) => !v)
+                    setShowQuality(false)
+                    setShowRate(false)
+                    setShowDmSet(false)
+                    pokeControls()
+                  }}
+                  aria-pressed={showPlaySet}
+                  title="播放设置"
+                >
+                  设置
+                </button>
+                {showPlaySet && (
+                  <div className={`${css.dmMenu} ${css.psMenu}`}>
+                    <div className={css.dmMenuHead}>
+                      <span className={css.dmMenuTitle}>播放设置</span>
+                      <button className={css.dmReset} onClick={resetPlaySet}>重置</button>
+                    </div>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>自动连播</span>
+                      <button
+                        className={`${css.dmSw} ${autoNext ? css.dmSwOn : ''}`}
+                        onClick={toggleAutoNext}
+                        aria-pressed={autoNext}
+                        aria-label="自动连播"
+                      >
+                        <i />
+                      </button>
+                    </div>
+
+                    <label className={css.dmSlider}>
+                      <span>倍速<em>{rate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
+                      <input
+                        type="range" min={0.5} max={4} step={0.25} value={rate}
+                        style={{ '--p': `${((rate - 0.5) / 3.5) * 100}%` } as CSSProperties}
+                        onChange={(e) => changeRate(Number(e.target.value))}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <div className={`${css.dmSlider} ${css.psChipsRow}`}>
+                      <span>清晰度<em>{quality}</em></span>
+                      <div className={css.psChips}>
+                        {QUALITIES.map((q) => (
+                          <button
+                            key={q}
+                            className={`${css.psChip} ${q === quality ? css.psChipOn : ''}`}
+                            onClick={() => changeQuality(q)}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className={css.dmSlider}>
+                      <span>控件隐藏<em>{hudHide === 0 ? '常显' : `${hudHide} 秒`}</em></span>
+                      <input
+                        type="range" min={0} max={10} step={1} value={hudHide}
+                        style={{ '--p': `${(hudHide / 10) * 100}%` } as CSSProperties}
+                        onChange={(e) => patchHudHide(Number(e.target.value))}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>长按画面倍速</span>
+                      <button
+                        className={`${css.dmSw} ${boostOn ? css.dmSwOn : ''}`}
+                        onClick={() => patchBoostOn(!boostOn)}
+                        aria-pressed={boostOn}
+                        aria-label="长按画面倍速"
+                      >
+                        <i />
+                      </button>
+                    </div>
+                    {boostOn && (
+                      <label className={css.dmSlider}>
+                        <span>长按速度<em>{boostMul.toFixed(1)}×</em></span>
+                        <input
+                          type="range" min={2} max={4} step={0.5} value={boostMul}
+                          style={{ '--p': `${((boostMul - 2) / 2) * 100}%` } as CSSProperties}
+                          onChange={(e) => patchBoostMul(Number(e.target.value))}
+                          onPointerDown={(e) => e.stopPropagation()}
+                        />
+                      </label>
+                    )}
+
+                    <div className={css.psGroup}>默认（下次打开剧集生效）</div>
+
+                    <label className={css.dmSlider}>
+                      <span>默认倍速<em>{defRate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
+                      <input
+                        type="range" min={0.5} max={4} step={0.25} value={defRate}
+                        style={{ '--p': `${((defRate - 0.5) / 3.5) * 100}%` } as CSSProperties}
+                        onChange={(e) => patchDefRate(Number(e.target.value))}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <div className={`${css.dmSlider} ${css.psChipsRow}`}>
+                      <span>默认清晰度<em>{defQuality}</em></span>
+                      <div className={css.psChips}>
+                        {QUALITIES.map((q) => (
+                          <button
+                            key={q}
+                            className={`${css.psChip} ${q === defQuality ? css.psChipOn : ''}`}
+                            onClick={() => patchDefQuality(q)}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className={css.dmMenuHint}>倍速与清晰度切换立即生效；默认项仅对新打开的剧集生效。</div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

@@ -126,3 +126,64 @@ export function notifyHistoryChanged() {
     /* ignore */
   }
 }
+
+/* ---------- 播放设置（0.1.8） ---------- */
+
+const DEF_RATE_KEY = 'hg.play.defRate'
+const DEF_QUALITY_KEY = 'hg.play.defQuality'
+const HUD_HIDE_KEY = 'hg.play.hudHide'
+const BOOST_KEY = 'hg.play.boost'
+const BOOST_ON_KEY = 'hg.play.boostOn'
+
+function clampNum(v: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback
+}
+
+/** 默认倍速：优先新 key，首次从旧的「上次倍速」迁移，再回落 1.25 */
+export function loadDefRate(): number {
+  const direct = localStorage.getItem(DEF_RATE_KEY)
+  if (direct != null) return clampNum(direct, 0.5, 4, 1.25)
+  const legacy = localStorage.getItem(RATE_KEY)
+  if (legacy != null) return clampNum(legacy, 0.5, 4, 1.25)
+  return 1.25
+}
+export function saveDefRate(r: number) {
+  localStorage.setItem(DEF_RATE_KEY, String(r))
+}
+
+/** 默认清晰度：优先新 key，首次从旧清晰度偏好迁移 */
+export function loadDefQuality(): Quality {
+  const q = localStorage.getItem(DEF_QUALITY_KEY) || localStorage.getItem(QUALITY_KEY)
+  return q === '360p' || q === '480p' || q === '540p' || q === '720p' || q === '1080p'
+    ? q
+    : '720p'
+}
+export function saveDefQuality(q: Quality) {
+  localStorage.setItem(DEF_QUALITY_KEY, q)
+}
+
+/** 控件自动隐藏秒数，0 = 常显；默认 3 */
+export function loadHudHide(): number {
+  const raw = localStorage.getItem(HUD_HIDE_KEY)
+  return raw == null ? 3 : clampNum(raw, 0, 10, 3)
+}
+export function saveHudHide(s: number) {
+  localStorage.setItem(HUD_HIDE_KEY, String(s))
+}
+
+/** 长按画面的临时倍速（绝对速度），默认 3× */
+export function loadBoostMul(): number {
+  return clampNum(localStorage.getItem(BOOST_KEY), 2, 4, 3)
+}
+export function saveBoostMul(v: number) {
+  localStorage.setItem(BOOST_KEY, String(v))
+}
+
+/** 长按倍速开关，默认开；只有显式存 '0' 才关 */
+export function loadBoostOn(): boolean {
+  return localStorage.getItem(BOOST_ON_KEY) !== '0'
+}
+export function saveBoostOn(on: boolean) {
+  localStorage.setItem(BOOST_ON_KEY, on ? '1' : '0')
+}
