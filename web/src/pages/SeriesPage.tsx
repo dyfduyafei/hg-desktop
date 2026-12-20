@@ -78,7 +78,8 @@ export function SeriesPage() {
   const [revHasMore, setRevHasMore] = useState(false)
   const [revBusy, setRevBusy] = useState(false)
   const [revOpen, setRevOpen] = useState<Record<string, boolean>>({})
-  const [guess, setGuess] = useState<ListItem[]>([])
+  // null = 还没加载（猜你喜欢是重接口，首屏后才拉）；[] = 加载完但为空
+  const [guess, setGuess] = useState<ListItem[] | null>(null)
   // 页签跟旧工程一致：选集（含演员/相关推荐）/ 剧评 / 猜你喜欢
   const [dTab, setDTab] = useState<'eps' | 'reviews' | 'guess'>('eps')
   const [busy, setBusy] = useState(false)
@@ -99,25 +100,23 @@ export function SeriesPage() {
     setRevTotal(0)
     setRevCursor('')
     setRevHasMore(false)
-    setGuess([])
+    setGuess(null)
     setDTab('eps')
     // 换剧时回到顶部，别沿用上一部剧的滚动位置
     scrollRef.current?.scrollTo({ top: 0 })
 
     void (async () => {
       try {
-        const [d, e, r, c, feed] = await Promise.all([
+        const [d, e, r, c] = await Promise.all([
           api.series(id),
           api.episodes(id).catch(() => ({ items: [] as Episode[] })),
           api.related(id).catch(() => ({ items: [] as ListItem[] })),
           api.comments(id, '', 8).catch(() => null),
-          api.discover().catch(() => ({ items: [] as ListItem[] })),
         ])
         if (!alive) return
         setDetail(d)
         setEps(e.items ?? [])
         setRelated((r.items ?? []).slice(0, 12))
-        setGuess((feed.items ?? []).filter((it) => it.id !== id).slice(0, 6))
         if (c) {
           setReviews(c.items ?? [])
           setRevTotal(c.total ?? (c.items ?? []).length)
@@ -125,6 +124,19 @@ export function SeriesPage() {
           setRevHasMore(Boolean(c.has_more && c.cursor))
         }
         setLoading(false)
+
+        // 「猜你喜欢」复用首页聚合接口，上游要 ~3s，且不在默认页签：
+        // 首屏（标题/选集/相关/剧评）渲染后再异步拉，不挡 loading。
+        void api
+          .discover()
+          .then((feed) => {
+            if (alive) {
+              setGuess((feed.items ?? []).filter((it) => it.id !== id).slice(0, 6))
+            }
+          })
+          .catch(() => {
+            if (alive) setGuess([])
+          })
 
         // 演员头像两条路（跟旧工程一样）：
         // 1) 详情 rows 里有 actor_ids → 批量问 /api/actors 拿头像；
@@ -484,7 +496,9 @@ export function SeriesPage() {
 
         {dTab === 'guess' && (
           <section className={css.section}>
-            {guess.length === 0 ? (
+            {guess === null ? (
+              <p className={css.state}>推荐加载中…</p>
+            ) : guess.length === 0 ? (
               <p className={css.state}>还没有推荐</p>
             ) : (
               <div className={css.grid}>
