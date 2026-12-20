@@ -62,8 +62,7 @@
 
 /* 抽屉顶边与顶栏直接相接：去掉上圆角和上边框，避免露出下方灰底两个角 */
 .sideDrawer > * {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  border-radius: 0;
   border-top: 0;
 }
 
