@@ -303,11 +303,25 @@
   padding: 0 28px 16px;
 }
 
-.scrubRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
+/* 进度条通栏：向控件行两侧外扩，只给滑块圆点留一点边距 */
+.scrubFull {
+  margin: 0 -16px 8px;
+  padding: 0 4px;
+}
+
+.timeCode {
+  flex: none;
+  margin: 0 2px 0 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+}
+
+.timeCode i {
+  margin: 0 4px;
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.35);
 }
 
 .time {
@@ -732,4 +746,61 @@
 .clean .playerCard {
   border-radius: 0;
   box-shadow: none;
+}
+
+/* ---------- 高能进度条（弹幕密度曲线，hover 进度行浮现） ---------- */
+.heat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 11px;
+  height: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 0;
+}
+
+.scrubFull:hover .heat {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.heat svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.heatBase {
+  fill: rgba(255, 255, 255, 0.12);
+}
+
+.heatLineBase {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.38);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.heatOn {
+  fill: rgba(240, 50, 77, 0.22);
+}
+
+.heatLineOn {
+  fill: none;
+  stroke: #ff5c72;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* ArtPlayer 自带 notice 会在换源/被拦截时反复冒“播放”，永久隐藏 */
+:global(.art-notice) {
+  display: none !important;
 }

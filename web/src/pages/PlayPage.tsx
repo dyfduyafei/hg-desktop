@@ -30,6 +30,7 @@ import {
 import { ArtStage } from './ArtStage'
 import { PlaySidePanel } from './PlaySidePanel'
 import { DanmakuLayer } from './DanmakuLayer'
+import { DmHeatmap } from './DmHeatmap'
 import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
 
@@ -853,14 +854,13 @@ export function PlayPage() {
         </div>
 
         <div className={css.controls}>
-          <div className={css.scrubRow}>
-            <span className={css.time}>{fmtClock(seekLabel)}</span>
+          <div className={css.scrubFull}>
             <div className={css.track} onPointerDown={onScrub}>
+              <DmHeatmap items={dm} duration={duration} ratio={progressRatio} />
               <div className={css.trackBuffered} style={{ width: `${buffered * 100}%` }} />
               <div className={css.trackFill} style={{ width: `${progressRatio * 100}%` }} />
               <div className={css.trackKnob} style={{ left: `${progressRatio * 100}%` }} />
             </div>
-            <span className={css.time}>{fmtClock(duration)}</span>
           </div>
 
           <div className={css.btnRow}>
@@ -898,6 +898,10 @@ export function PlayPage() {
                     strokeWidth="1.6" strokeLinejoin="round" />
                 </svg>
               </button>
+
+              <span className={css.timeCode}>
+                {fmtClock(seekLabel)}<i>/</i>{fmtClock(duration)}
+              </span>
 
               {/* 发弹幕：输入框常驻在左侧，回车发送 */}
               <div className={css.dmField}>
