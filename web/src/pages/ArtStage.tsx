@@ -65,7 +65,11 @@ export function ArtStage(props: ArtStageProps) {
     artRef.current = art
     art.playbackRate = cbRef.current.rate
 
-    art.on('ready', () => cbRef.current.onReady?.(art))
+    art.on('ready', () => {
+      // 关掉 ArtPlayer 自带的左上角提示气泡（“播放”等），避免和 HUD 打架
+      art.notice.show = ''
+      cbRef.current.onReady?.(art)
+    })
     art.on('video:loadedmetadata', () => cbRef.current.onMeta?.(art))
     art.on('video:timeupdate', () => cbRef.current.onTime?.(art))
     art.on('video:play', () => cbRef.current.onPlay?.())
