@@ -252,6 +252,8 @@ export type DanmakuItem = {
   likes?: number
   /** 本地发出、官方尚未回显 */
   local?: boolean
+  /** 合并重复后累计的条数（>1 时显示 ×N） */
+  count?: number
 }
 
 export type CommentPage = {

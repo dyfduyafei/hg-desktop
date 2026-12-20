@@ -478,7 +478,7 @@
   position: absolute;
   right: 0;
   bottom: 40px;
-  width: 246px;
+  width: 268px;
   padding: 12px 14px 10px;
   border-radius: 14px;
   background: rgba(26, 26, 30, 0.96);
@@ -501,85 +501,17 @@
   color: #fff;
 }
 
-.dmLabel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 10px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
-}
 
-.dmLabel b {
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.9);
-  font-variant-numeric: tabular-nums;
-}
 
-.dmPills {
-  display: flex;
-  gap: 6px;
-}
 
-.dmPill {
-  min-width: 38px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.09);
-  transition: background 0.15s ease, color 0.15s ease;
-}
 
-.dmPill + .dmPill {
-  margin-left: 0;
-}
 
-.dmPill:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
 
-.dmPillOn {
-  background: var(--accent, #f0324d);
-  color: #fff;
-  font-weight: 600;
-}
 
-.dmPillOn:hover {
-  background: var(--accent, #f0324d);
-  color: #fff;
-}
 
-.dmMenuHead .dmPill {
-  min-width: 44px;
-}
 
-.dmRange {
-  width: 100%;
-  height: 18px;
-  appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
 
-.dmRange::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.18);
-}
 
-.dmRange::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -4px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-}
 
 .dmMenuHint {
   margin-top: 10px;
@@ -645,4 +577,159 @@
 .dmSend:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* ---------- 弹幕设置：重置 / 开关 / 细滑条 / 屏蔽词 ---------- */
+.dmReset {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dmReset:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.dmSwitchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* 小胶囊开关 */
+.dmSw {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 19px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.18s ease;
+}
+
+.dmSw i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  transition: transform 0.18s ease;
+}
+
+.dmSwOn {
+  background: var(--accent, #f0324d);
+}
+
+.dmSwOn i {
+  transform: translateX(15px);
+}
+
+.dmSlider {
+  display: block;
+  margin-top: 8px;
+}
+
+.dmSlider > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.dmSlider em {
+  font-style: normal;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 细滑条：已填充部分用 --p 画出来，和旧工程一致 */
+.dmSlider input[type='range'] {
+  width: 100%;
+  height: 16px;
+  margin: 2px 0 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.dmSlider input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent, #f0324d) 0,
+    var(--accent, #f0324d) var(--p, 0%),
+    rgba(255, 255, 255, 0.18) var(--p, 0%),
+    rgba(255, 255, 255, 0.18) 100%
+  );
+}
+
+.dmSlider input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.dmBlockRow {
+  display: block;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.dmBlockRow > span {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.dmBlock {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+
+.dmBlock:focus {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dmBlock::placeholder {
+  color: rgba(255, 255, 255, 0.32);
+}
+
+/* ---------- 清屏：整块铺满，控件让开，保留弹幕（看设置） ---------- */
+.clean {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  gap: 0;
+}
+
+.clean .playerCard {
+  border-radius: 0;
+  box-shadow: none;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   api,
   accountApi,
@@ -41,19 +41,65 @@ const STATUS_INTERVAL = 700
 const SAVE_INTERVAL = 3_000
 const SYNC_INTERVAL = 15_000
 
-type DmSet = { opacity: number; scale: number; ratio: number }
-const DM_DEFAULT: DmSet = { opacity: 0.85, scale: 1, ratio: 0.68 }
-const DM_SCALES: { k: string; label: string; v: number }[] = [
-  { k: 's', label: '小', v: 0.8 },
-  { k: 'm', label: '中', v: 1 },
-  { k: 'l', label: '大', v: 1.25 },
-]
-const DM_RATIOS: { k: string; label: string; v: number }[] = [
-  { k: 'a', label: '1/4', v: 0.28 },
-  { k: 'b', label: '1/2', v: 0.5 },
-  { k: 'c', label: '2/3', v: 0.68 },
-  { k: 'd', label: '全屏', v: 1 },
-]
+/** 弹幕设置：字段与旧工程一致，方便本机老存档直接迁移过来 */
+type DmSet = {
+  on: boolean
+  opacity: number
+  size: number
+  speed: number
+  area: number
+  lanes: number
+  block: string
+  merge: boolean
+  cleanHide: boolean
+}
+
+const DM_DEFAULT: DmSet = {
+  on: true,
+  opacity: 80,
+  size: 30,
+  speed: 1,
+  area: 0.5,
+  lanes: 12,
+  block: '',
+  merge: true,
+  cleanHide: false,
+}
+
+/** 同一句话在该窗口内重复出现时合并成一条并计 ×N */
+const DM_MERGE_MS = 5000
+
+const dmAreaLabel = (a: number) =>
+  a >= 1 ? '全屏' : a <= 0.25 ? '1/4 屏' : a === 0.5 ? '半屏' : '3/4 屏'
+
+const dmKeywords = (block: string) =>
+  String(block || '')
+    .split(/[,，、;；\s]+/)
+    .map((k) => k.trim().toLowerCase())
+    .filter(Boolean)
+
+/** 合并重复：同文本、5 秒窗口内的相邻条目并成一条，累计 count */
+function mergeDup(list: DanmakuItem[]): DanmakuItem[] {
+  const out: DanmakuItem[] = []
+  const lastAt = new Map<string, number>()
+  const slot = new Map<string, DanmakuItem>()
+  for (const d of list) {
+    const prev = lastAt.get(d.text) ?? -Infinity
+    if (d.offset_ms - prev <= DM_MERGE_MS) {
+      const hit = slot.get(d.text)
+      if (hit) {
+        hit.count = (hit.count ?? 1) + 1
+        lastAt.set(d.text, d.offset_ms)
+        continue
+      }
+    }
+    const item: DanmakuItem = { ...d, count: 1 }
+    out.push(item)
+    slot.set(d.text, item)
+    lastAt.set(d.text, d.offset_ms)
+  }
+  return out
+}
 
 export function PlayPage() {
   const route = useRoute()
@@ -81,19 +127,24 @@ export function PlayPage() {
   const [vidSize, setVidSize] = useState({ w: 720, h: 1280 })
   /* 弹幕 */
   const [dm, setDm] = useState<DanmakuItem[]>([])
-  const [dmOn, setDmOn] = useState(() => localStorage.getItem('hongguo.dmOn') !== '0')
-  /* 弹幕偏好：不透明度 / 字号 / 占据画面高度 */
+  /* 弹幕偏好：开关 / 不透明度 / 字号 / 速度 / 区域 / 行数 / 屏蔽词 / 合并 / 清屏 */
   const [dmSet, setDmSet] = useState<DmSet>(() => {
     try {
       const raw = localStorage.getItem('hongguo.dmSet')
-      if (raw) return { ...DM_DEFAULT, ...(JSON.parse(raw) as Partial<DmSet>) }
+      if (raw) {
+        const p = JSON.parse(raw) as Record<string, unknown>
+        /* 只认新结构（带 size）；上一版的 opacity 是 0~1、没有 size，直接回默认免得读成 85 倍 */
+        if (typeof p.size === 'number') return { ...DM_DEFAULT, ...(p as Partial<DmSet>) }
+      }
     } catch {
       /* 脏数据就回落默认 */
     }
-    return DM_DEFAULT
+    return { ...DM_DEFAULT, on: localStorage.getItem('hongguo.dmOn') !== '0' }
   })
   /* 控件区里的弹幕设置面板 / 发弹幕输入条 */
   const [showDmSet, setShowDmSet] = useState(false)
+  /* 清屏：只留画面与弹幕，控件全部让开 */
+  const [clean, setClean] = useState(false)
   const [dmFocus, setDmFocus] = useState(false)
   const [dmText, setDmText] = useState('')
   const [dmSending, setDmSending] = useState(false)
@@ -373,20 +424,21 @@ export function PlayPage() {
     }
   }, [seriesId, ep?.id, duration])
 
+  /* 屏蔽词 + 合并重复：飞屏和抽屉列表共用这一份派生数据 */
+  const dmView = useMemo(() => {
+    const kws = dmKeywords(dmSet.block)
+    const base = kws.length
+      ? dm.filter((d) => !kws.some((k) => d.text.toLowerCase().includes(k)))
+      : dm
+    return dmSet.merge ? mergeDup(base) : base
+  }, [dm, dmSet.block, dmSet.merge])
+
   /* 每帧读一次真实播放时间，弹幕才会顺（currentRef 只有 4Hz） */
   const getVideoTime = useCallback(() => {
     const a = artRef.current
     const t = a?.currentTime
     return typeof t === 'number' && Number.isFinite(t) ? t : currentRef.current
   }, [])
-
-  const toggleDm = useCallback(() => {
-    setDmOn((v) => {
-      localStorage.setItem('hongguo.dmOn', v ? '0' : '1')
-      return !v
-    })
-    pokeControls()
-  }, [pokeControls])
 
   const patchDmSet = useCallback((p: Partial<DmSet>) => {
     setDmSet((prev) => {
@@ -395,6 +447,11 @@ export function PlayPage() {
       return next
     })
   }, [])
+
+  const toggleDm = useCallback(() => {
+    patchDmSet({ on: !dmSet.on })
+    pokeControls()
+  }, [patchDmSet, dmSet.on, pokeControls])
 
   /* 发弹幕：官方写接口未通，内核落本地池，仅本机可见 */
   const sendDm = useCallback(
@@ -486,9 +543,11 @@ export function PlayPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showDmSet) return setShowDmSet(false)
         if (showQuality) return setShowQuality(false)
         if (showRate) return setShowRate(false)
         if (showEps) return setShowEps(false)
+        if (clean) return setClean(false)
         return
       }
       const t = e.target as HTMLElement | null
@@ -518,7 +577,7 @@ export function PlayPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, stepEp])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, clean, stepEp])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -656,14 +715,25 @@ export function PlayPage() {
 
   return (
     <div
-      className={`${css.root} ${controlsOn ? '' : css.hideCursor}`}
-      onMouseMove={pokeControls}
+      className={`${css.root} ${controlsOn && !clean ? '' : css.hideCursor} ${clean ? css.clean : ''}`}
+      onMouseMove={clean ? undefined : pokeControls}
       onMouseLeave={() => playing && setControlsOn(false)}
     >
       {/* 左：播放卡片（画面 + HUD） */}
       <div className={css.playerCard} onWheel={onWheel}>
       {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
-      <div className={css.stage} onClick={togglePlay} onDoubleClick={toggleFullscreen}>
+      <div
+        className={css.stage}
+        onClick={() => {
+          if (clean) {
+            setClean(false)
+            pokeControls()
+            return
+          }
+          togglePlay()
+        }}
+        onDoubleClick={toggleFullscreen}
+      >
         {phase === 'ready' && src && ep && (
           <ArtStage
             key={`${ep.id}-${quality}`}
@@ -681,15 +751,17 @@ export function PlayPage() {
         )}
 
         {/* 弹幕层：在画面内核之上、HUD 之下，不拦鼠标 */}
-        {dmOn && phase === 'ready' && dm.length > 0 && (
+        {dmSet.on && phase === 'ready' && dmView.length > 0 && (!clean || dmSet.cleanHide) && (
           <DanmakuLayer
-            items={dm}
+            items={dmView}
             getTime={getVideoTime}
             videoW={vidSize.w}
             videoH={vidSize.h}
             opacity={dmSet.opacity}
-            fontScale={dmSet.scale}
-            areaRatio={dmSet.ratio}
+            size={dmSet.size}
+            speed={dmSet.speed}
+            areaRatio={dmSet.area}
+            laneCap={dmSet.lanes}
           />
         )}
 
@@ -747,7 +819,7 @@ export function PlayPage() {
       </div>
 
       {/* 顶部栏 */}
-      <div className={`${css.top} ${controlsOn ? '' : css.fadeOut}`}>
+      <div className={`${css.top} ${controlsOn && !clean ? '' : css.fadeOut}`}>
         <div className={css.topScrim} />
         <div className={css.topRow}>
           <button className={css.iconBtn} onClick={exitPlayer} aria-label="返回">
@@ -764,7 +836,7 @@ export function PlayPage() {
       </div>
 
       {/* 底部信息 + 控件 */}
-      <div className={`${css.bottom} ${controlsOn ? '' : css.fadeOut}`}>
+      <div className={`${css.bottom} ${controlsOn && !clean ? '' : css.fadeOut}`}>
         <div className={css.bottomScrim} />
         <div className={css.info}>
           {intro && <div className={css.intro}>{intro}</div>}
@@ -871,67 +943,163 @@ export function PlayPage() {
                   aria-pressed={showDmSet}
                   title="弹幕设置"
                 >
-                  弹幕{dmOn ? (dm.length ? ` ${dm.length}` : '') : ' 关'}
+                  弹幕{dmSet.on ? (dmView.length ? ` ${dmView.length}` : '') : ' 关'}
                 </button>
                 {showDmSet && (
                   <div className={css.dmMenu}>
                     <div className={css.dmMenuHead}>
-                      <span className={css.dmMenuTitle}>弹幕</span>
+                      <span className={css.dmMenuTitle}>弹幕设置</span>
                       <button
-                        className={`${css.dmPill} ${dmOn ? css.dmPillOn : ''}`}
-                        onClick={toggleDm}
-                        aria-pressed={dmOn}
+                        className={css.dmReset}
+                        onClick={() => {
+                          setDmSet(DM_DEFAULT)
+                          localStorage.setItem('hongguo.dmSet', JSON.stringify(DM_DEFAULT))
+                        }}
                       >
-                        {dmOn ? '开' : '关'}
+                        重置
                       </button>
                     </div>
 
-                    <div className={css.dmLabel}>
-                      <span>不透明度</span>
-                      <b>{Math.round(dmSet.opacity * 100)}%</b>
+                    <div className={css.dmSwitchRow}>
+                      <span>显示弹幕</span>
+                      <button
+                        className={`${css.dmSw} ${dmSet.on ? css.dmSwOn : ''}`}
+                        onClick={toggleDm}
+                        aria-pressed={dmSet.on}
+                        aria-label="显示弹幕"
+                      >
+                        <i />
+                      </button>
                     </div>
-                    <input
-                      className={css.dmRange}
-                      type="range"
-                      min={20}
-                      max={100}
-                      step={5}
-                      value={Math.round(dmSet.opacity * 100)}
-                      onChange={(e) => patchDmSet({ opacity: Number(e.target.value) / 100 })}
-                      onPointerDown={(e) => e.stopPropagation()}
-                    />
-
-                    <div className={css.dmLabel}>
-                      <span>字号</span>
+                    <div className={css.dmSwitchRow}>
+                      <span>合并重复</span>
+                      <button
+                        className={`${css.dmSw} ${dmSet.merge ? css.dmSwOn : ''}`}
+                        onClick={() => patchDmSet({ merge: !dmSet.merge })}
+                        aria-pressed={dmSet.merge}
+                        aria-label="合并重复弹幕"
+                      >
+                        <i />
+                      </button>
                     </div>
-                    <div className={css.dmPills}>
-                      {DM_SCALES.map((s) => (
-                        <button
-                          key={s.k}
-                          className={`${css.dmPill} ${s.v === dmSet.scale ? css.dmPillOn : ''}`}
-                          onClick={() => patchDmSet({ scale: s.v })}
-                        >
-                          {s.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className={css.dmLabel}>
-                      <span>显示区域</span>
-                    </div>
-                    <div className={css.dmPills}>
-                      {DM_RATIOS.map((s) => (
-                        <button
-                          key={s.k}
-                          className={`${css.dmPill} ${s.v === dmSet.ratio ? css.dmPillOn : ''}`}
-                          onClick={() => patchDmSet({ ratio: s.v })}
-                        >
-                          {s.label}
-                        </button>
-                      ))}
+                    <div className={css.dmSwitchRow}>
+                      <span>清屏时显示弹幕</span>
+                      <button
+                        className={`${css.dmSw} ${dmSet.cleanHide ? css.dmSwOn : ''}`}
+                        onClick={() => patchDmSet({ cleanHide: !dmSet.cleanHide })}
+                        aria-pressed={dmSet.cleanHide}
+                        aria-label="清屏时显示弹幕"
+                      >
+                        <i />
+                      </button>
                     </div>
 
-                    <div className={css.dmMenuHint}>这一集共 {dm.length} 条弹幕</div>
+                    <label className={css.dmSlider}>
+                      <span>
+                        不透明度<em>{dmSet.opacity}%</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={20}
+                        max={100}
+                        step={5}
+                        value={dmSet.opacity}
+                        style={{
+                          '--p': `${Math.round(((dmSet.opacity - 20) / 80) * 100)}%`,
+                        } as CSSProperties}
+                        onChange={(e) => patchDmSet({ opacity: Number(e.target.value) })}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <label className={css.dmSlider}>
+                      <span>
+                        字号<em>{dmSet.size}</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={20}
+                        max={50}
+                        step={1}
+                        value={dmSet.size}
+                        style={{
+                          '--p': `${Math.round(((dmSet.size - 20) / 30) * 100)}%`,
+                        } as CSSProperties}
+                        onChange={(e) => patchDmSet({ size: Number(e.target.value) })}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <label className={css.dmSlider}>
+                      <span>
+                        速度<em>{dmSet.speed.toFixed(1)}×</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2}
+                        step={0.1}
+                        value={dmSet.speed}
+                        style={{
+                          '--p': `${Math.round(((dmSet.speed - 0.5) / 1.5) * 100)}%`,
+                        } as CSSProperties}
+                        onChange={(e) => patchDmSet({ speed: Number(e.target.value) })}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <label className={css.dmSlider}>
+                      <span>
+                        显示区域<em>{dmAreaLabel(dmSet.area)}</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={0.25}
+                        max={1}
+                        step={0.25}
+                        value={dmSet.area}
+                        style={{
+                          '--p': `${Math.round(((dmSet.area - 0.25) / 0.75) * 100)}%`,
+                        } as CSSProperties}
+                        onChange={(e) => patchDmSet({ area: Number(e.target.value) })}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <label className={css.dmSlider}>
+                      <span>
+                        行数上限
+                        <em>{dmSet.lanes >= 12 ? '不限' : `${dmSet.lanes} 行`}</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={3}
+                        max={12}
+                        step={1}
+                        value={dmSet.lanes}
+                        style={{
+                          '--p': `${Math.round(((dmSet.lanes - 3) / 9) * 100)}%`,
+                        } as CSSProperties}
+                        onChange={(e) => patchDmSet({ lanes: Number(e.target.value) })}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <label className={css.dmBlockRow}>
+                      <span>屏蔽词</span>
+                      <input
+                        className={css.dmBlock}
+                        value={dmSet.block}
+                        placeholder="广告, 剧透"
+                        onChange={(e) => patchDmSet({ block: e.target.value })}
+                        onKeyDown={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+
+                    <div className={css.dmMenuHint}>
+                      这一集 {dm.length} 条{dmView.length !== dm.length ? ` · 过滤后 ${dmView.length} 条` : ''}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1019,6 +1187,19 @@ export function PlayPage() {
               >
                 选集{eps.length ? ` ${eps.length}` : ''}
               </button>
+
+              <button
+                className={css.textBtn}
+                onClick={() => {
+                  setClean(true)
+                  setShowDmSet(false)
+                  setShowQuality(false)
+                  setShowRate(false)
+                }}
+                title="清屏（只看画面，点画面或 Esc 恢复）"
+              >
+                清屏
+              </button>
             </div>
           </div>
         </div>
@@ -1028,7 +1209,7 @@ export function PlayPage() {
       {/* /播放卡片 */}
 
       {/* 右：抽屉式面板（默认打开，可关闭；关闭后播放卡自动铺满） */}
-      <div className={`${css.sideDrawer} ${showEps ? css.sideDrawerOpen : ''}`}>
+      <div className={`${css.sideDrawer} ${showEps && !clean ? css.sideDrawerOpen : ''}`}>
         <PlaySidePanel
           title={title}
           total={eps.length}
@@ -1037,7 +1218,7 @@ export function PlayPage() {
           detail={detail}
           seriesId={seriesId}
           episodeId={ep?.id}
-          danmaku={dm}
+          danmaku={dmView}
           current={current}
           onSeek={seekTo}
           onPick={goEp}

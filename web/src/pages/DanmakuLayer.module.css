@@ -38,3 +38,12 @@
     0 1px 3px rgba(0, 0, 0, 0.9),
     0 0 12px rgba(240, 50, 77, 0.55);
 }
+
+/* 合并重复后的 ×N 计数 */
+.rep {
+  margin-left: 2px;
+  font-size: 0.78em;
+  font-weight: 600;
+  font-style: normal;
+  color: #ffd7de;
+}

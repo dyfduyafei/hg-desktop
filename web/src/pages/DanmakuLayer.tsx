@@ -3,10 +3,17 @@ import type { DanmakuItem } from '../api'
 import { EmojiText } from '../app/emoji'
 import css from './DanmakuLayer.module.css'
 
-/** 一条弹幕从右到左飞完的时长（秒） */
-const TRAVEL = 9
+/** 一条弹幕从右到左飞完的基准时长（秒），实际按速度换算，再按 id 抖 ±0.9s */
+const BASE_TRAVEL = 9
 /** 同一轨道两条弹幕的最小间隔（秒），避免首尾相接糊成一片 */
 const LANE_GAP = 2.6
+
+/** 用 id 派生一个稳定的抖动，别让同批弹幕完全同步 */
+function jitterOf(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) % 9973
+  return (h % 19) / 10 /* 0 ~ 1.8 */
+}
 
 type Props = {
   items: DanmakuItem[]
@@ -15,11 +22,16 @@ type Props = {
   /** 视频原始宽高，用来把弹幕限制在真实画面内，不飞到黑边上 */
   videoW: number
   videoH: number
+  /** 0~100，和设置里的百分比一致 */
   opacity?: number
-  /** 弹幕占据画面高度的比例（0.3~1），默认上方六成 */
+  /** 字号像素（20~50），窄画面按 w/840 等比缩 */
+  size?: number
+  /** 滚动速度倍率 0.5~2 */
+  speed?: number
+  /** 弹幕占据画面高度的比例（0.25~1） */
   areaRatio?: number
-  /** 字号倍率，默认 1 */
-  fontScale?: number
+  /** 行数上限；>=12 表示不限，按区域算满 */
+  laneCap?: number
 }
 
 /** 竖屏视频在宽播放器里会左右留黑边，弹幕只在画面矩形里飞 */
@@ -34,9 +46,11 @@ export function DanmakuLayer({
   getTime,
   videoW,
   videoH,
-  opacity = 0.85,
-  areaRatio = 0.6,
-  fontScale = 1,
+  opacity = 80,
+  size = 30,
+  speed = 1,
+  areaRatio = 0.5,
+  laneCap = 12,
 }: Props) {
   const boxRef = useRef<HTMLDivElement | null>(null)
   const areaRef = useRef<HTMLDivElement | null>(null)
@@ -57,12 +71,18 @@ export function DanmakuLayer({
 
   const area = useMemo(() => fitRect(box.w, box.h, videoW, videoH), [box, videoW, videoH])
 
-  const font = Math.round(Math.max(13, Math.min(28, (area.w / 26) * fontScale)))
+  /* 字号滑杆的数字就是实际像素；画面比 840 窄时等比缩，宽屏不再放大，读到多少就是多少 */
+  const dscale = Math.min(1, Math.max(0.55, area.w / 840))
+  const font = Math.round(Math.max(10, Math.min(60, size * dscale)))
   const laneH = Math.round(font * 1.62)
 
   /* 分轨：按时间顺序贪心找“已经空出来”的轨道，避免同一轨道撞车 */
   const { lanes, laneCount } = useMemo(() => {
-    const count = Math.max(3, Math.min(16, Math.floor((area.h * areaRatio) / laneH) || 3))
+    const cap = laneCap >= 12 ? Number.POSITIVE_INFINITY : laneCap
+    const count = Math.max(
+      2,
+      Math.min(cap, Math.floor((area.h * areaRatio) / laneH) || 2),
+    )
     const free = new Array<number>(count).fill(-1)
     const map = new Map<string, number>()
     const sorted = [...items].sort((a, b) => a.offset_ms - b.offset_ms)
@@ -73,11 +93,11 @@ export function DanmakuLayer({
         // 全占满：用最早空出来的那条（会轻微重叠，总比丢弹幕好）
         lane = free.indexOf(Math.min(...free))
       }
-      free[lane] = t + LANE_GAP
+      free[lane] = t + LANE_GAP / speed
       map.set(it.id, lane)
     }
     return { lanes: map, laneCount: count }
-  }, [items, area.h, laneH, areaRatio])
+  }, [items, area.h, laneH, areaRatio, laneCap, speed])
 
   const resetWidths = useCallback(() => {
     widths.current = []
@@ -102,13 +122,14 @@ export function DanmakuLayer({
         if (!node) continue
         const start = list[i].offset_ms / 1000
         const elapsed = t - start
-        if (w <= 0 || elapsed < 0 || elapsed > TRAVEL) {
+        const travel = (BASE_TRAVEL + jitterOf(list[i].id)) / speed
+        if (w <= 0 || elapsed < 0 || elapsed > travel) {
           if (node.style.visibility !== 'hidden') node.style.visibility = 'hidden'
           continue
         }
         if (widths.current[i] === undefined) widths.current[i] = node.offsetWidth || 200
         const tw = widths.current[i]
-        const x = w - (elapsed / TRAVEL) * (w + tw)
+        const x = w - (elapsed / travel) * (w + tw)
         node.style.visibility = 'visible'
         node.style.transform = `translate3d(${Math.round(x)}px, ${
           (lanes.get(list[i].id) ?? 0) * laneH
@@ -118,7 +139,7 @@ export function DanmakuLayer({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [items, getTime, lanes, laneH])
+  }, [items, getTime, lanes, laneH, speed])
 
   return (
     <div className={css.layer} ref={boxRef} aria-hidden>
@@ -138,9 +159,10 @@ export function DanmakuLayer({
               nodes.current[i] = el
             }}
             className={`${css.item} ${it.local ? css.local : ''}`}
-            style={{ fontSize: `${font}px`, opacity, lineHeight: `${laneH}px` }}
+            style={{ fontSize: `${font}px`, opacity: opacity / 100, lineHeight: `${laneH}px` }}
           >
             <EmojiText text={it.text} />
+            {(it.count ?? 1) > 1 && <b className={css.rep}>×{it.count}</b>}
           </span>
         ))}
       </div>
