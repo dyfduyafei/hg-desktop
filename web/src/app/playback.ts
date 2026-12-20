@@ -203,3 +203,11 @@ export function loadGuides(): boolean {
 export function saveGuides(on: boolean) {
   localStorage.setItem('hg.dev.guides', on ? '1' : '0')
 }
+
+/** 开发选项：开启调试浮层（播放/加载详情）；默认关 */
+export function loadDebug(): boolean {
+  return localStorage.getItem('hg.dev.debug') === '1'
+}
+export function saveDebug(on: boolean) {
+  localStorage.setItem('hg.dev.debug', on ? '1' : '0')
+}

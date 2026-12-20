@@ -19,6 +19,7 @@ import {
   loadDefQuality,
   loadDefRate,
   loadDrawerOpen,
+  loadDebug,
   loadDuration,
   loadGuides,
   loadHudHide,
@@ -31,6 +32,7 @@ import {
   saveDefQuality,
   saveDefRate,
   saveDrawerOpen,
+  saveDebug,
   saveDuration,
   saveGuides,
   saveHudHide,
@@ -131,8 +133,11 @@ export function PlayPage() {
   const [boostOn, setBoostOn] = useState<boolean>(loadBoostOn)
   const [boostMul, setBoostMul] = useState<number>(loadBoostMul)
   const [drawerOpen, setDrawerOpen] = useState<boolean>(loadDrawerOpen)
-  /* 开发选项：显示布局参考线 */
+  /* 开发选项：显示布局参考线 / 调试浮层 */
   const [guides, setGuides] = useState<boolean>(loadGuides)
+  const [dbg, setDbg] = useState<boolean>(loadDebug)
+  const [dbgTick, setDbgTick] = useState(0)
+  const [loadMs, setLoadMs] = useState(0)
   const [boosting, setBoosting] = useState(false)
   const [showPlaySet, setShowPlaySet] = useState(false)
   const [phase, setPhase] = useState<Phase>('meta')
@@ -182,6 +187,13 @@ export function PlayPage() {
       delete el.dataset.hgClean
     }
   }, [clean])
+
+  /* 开发选项：调试浮层每 500ms 刷新一次数值 */
+  useEffect(() => {
+    if (!dbg) return
+    const t = window.setInterval(() => setDbgTick((v) => v + 1), 500)
+    return () => window.clearInterval(t)
+  }, [dbg])
 
   /* 开发选项：开参考线时通知外壳把播放页的竖线画出来 */
   useEffect(() => {
@@ -332,6 +344,7 @@ export function PlayPage() {
           if (!alive) return
           setSrc(url)
           setPhase('ready')
+          setLoadMs(Date.now() - started)
           return
         }
         if (st.status === 'failed') {
@@ -712,6 +725,10 @@ export function PlayPage() {
     setBoostMul(v)
     saveBoostMul(v)
   }
+  const patchDebug = (on: boolean) => {
+    setDbg(on)
+    saveDebug(on)
+  }
   const patchGuides = (on: boolean) => {
     setGuides(on)
     saveGuides(on)
@@ -914,6 +931,47 @@ export function PlayPage() {
             laneCap={dmSet.lanes}
           />
         )}
+
+        {/* 调试浮层：开发选项开启时显示播放与加载详情 */}
+        {dbg && (() => {
+          const v = artRef.current?.video as HTMLVideoElement | undefined
+          const q = v?.getVideoPlaybackQuality?.()
+          const rs = ['—', 'HAVE_METADATA', 'HAVE_CURRENT_DATA', 'HAVE_FUTURE_DATA', 'HAVE_ENOUGH_DATA'][v?.readyState ?? 0] || '—'
+          const ns = ['EMPTY', 'IDLE', 'LOADING', 'NO_SOURCE'][v?.networkState ?? 0] || '—'
+          let segs = 0
+          let end = 0
+          try {
+            segs = v?.buffered.length ?? 0
+            end = segs ? v!.buffered.end(segs - 1) : 0
+          } catch {
+            segs = 0
+          }
+          const pct = duration > 0 ? Math.min(100, (end / duration) * 100) : 0
+          const rows: Array<[string, string]> = [
+            ['剧集', `${idx + 1}/${eps.length} · ${ep?.id ?? '—'}`],
+            ['状态', `${phase} · prep ${Math.round(prep * 100)}%`],
+            ['清晰度', `${quality} · ${rate}× · ${playing ? '播放中' : '暂停'}`],
+            ['时间', `${fmtClock(current)} / ${fmtClock(duration)}`],
+            ['缓冲', `${pct.toFixed(1)}% · ${segs} 段`],
+            ['分辨率', vidSize.w ? `${vidSize.w}×${vidSize.h}` : '—'],
+            ['就绪', `${rs} · ${ns}`],
+            ['掉帧', q ? `${q.droppedVideoFrames} / ${q.totalVideoFrames}` : '—'],
+            ['准备', loadMs ? `${loadMs} ms` : '—'],
+            ['源', src ? `${src.slice(-52)}` : '—'],
+          ]
+          return (
+            <div className={css.dbg} data-tick={dbgTick}>
+              <div className={css.dbgHead}>调试</div>
+              {rows.map(([k, val]) => (
+                <div className={css.dbgRow} key={k}>
+                  <span>{k}</span>
+                  <b>{val}</b>
+                </div>
+              ))}
+              {errMsg && <div className={css.dbgErr}>{errMsg}</div>}
+            </div>
+          )
+        })()}
 
         {/* 长按倍速提示 */}
         {boosting && (
@@ -1505,6 +1563,18 @@ export function PlayPage() {
                         onClick={() => patchGuides(!guides)}
                         aria-pressed={guides}
                         aria-label="显示布局参考线"
+                      >
+                        <i />
+                      </button>
+                    </div>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>开启调试</span>
+                      <button
+                        className={`${css.dmSw} ${dbg ? css.dmSwOn : ''}`}
+                        onClick={() => patchDebug(!dbg)}
+                        aria-pressed={dbg}
+                        aria-label="开启调试浮层"
                       >
                         <i />
                       </button>

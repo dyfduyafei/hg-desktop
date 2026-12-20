@@ -897,3 +897,51 @@
   backdrop-filter: blur(10px);
   pointer-events: none;
 }
+
+/* ---------- 开发选项：调试浮层 ---------- */
+.dbg {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 62;
+  width: 340px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(12, 14, 18, 0.82);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e9edf2;
+  font: 500 11px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  pointer-events: none;
+  user-select: text;
+}
+
+.dbgHead {
+  font: 700 11px/1.4 inherit;
+  letter-spacing: 0.08em;
+  color: #f0324d;
+  margin-bottom: 6px;
+}
+
+.dbgRow {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.dbgRow > span {
+  color: rgba(233, 237, 242, 0.5);
+}
+
+.dbgRow > b {
+  font-weight: 500;
+  word-break: break-all;
+  color: #e9edf2;
+}
+
+.dbgErr {
+  margin-top: 6px;
+  color: #ff8a9c;
+  word-break: break-all;
+}
