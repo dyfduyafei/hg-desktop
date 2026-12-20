@@ -1,13 +1,23 @@
 .root {
   position: absolute;
-  /* 嵌在中间内容区里的悬浮面板：与顶栏/窗口边缘留出呼吸距，圆角 + 投影 */
-  inset: 10px 14px 14px;
-  background: #000;
-  overflow: hidden;
-  border-radius: var(--r-panel);
-  box-shadow: var(--shadow-float);
+  /* 中间工作区：左播放卡 + 右信息面板，浮在浅灰内容底上 */
+  inset: 8px 12px 12px;
+  display: flex;
+  gap: 12px;
+  background: transparent;
   color: rgba(255, 255, 255, 0.92);
   user-select: none;
+}
+
+.playerCard {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: #000;
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
 }
 
 .hideCursor,

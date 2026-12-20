@@ -53,7 +53,13 @@
   overflow: hidden;
 }
 
-/* 播放态：隐藏正文左右参考线，避免 1px 竖线压在黑底播放器上 */
+/* 播放态：浅灰工作区底，衬托白色信息面板与黑色播放卡；隐藏正文参考线 */
+.bodyPlay {
+  background: var(--bg-sunken);
+}
+.bodyPlay .viewport {
+  background: var(--bg-sunken);
+}
 .bodyPlay::before,
 .bodyPlay::after {
   display: none;

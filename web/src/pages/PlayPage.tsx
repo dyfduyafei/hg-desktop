@@ -27,6 +27,7 @@ import {
   type PlayRate,
 } from '../app/playback'
 import { ArtStage } from './ArtStage'
+import { PlaySidePanel } from './PlaySidePanel'
 import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
 
@@ -467,6 +468,14 @@ export function PlayPage() {
     window.addEventListener('pointerup', up)
   }
 
+  /* 底部“选集”：右栏常驻，仅把当前集滚动到可见区 */
+  const focusCurrentEp = useCallback(() => {
+    const grid = document.querySelector<HTMLElement>('[data-eps-grid]')
+    grid
+      ?.querySelector<HTMLElement>('[data-current="true"]')
+      ?.scrollIntoView({ block: 'center' })
+  }, [])
+
   const title = detail?.title ?? '加载中…'
   const epLabel = ep ? `第 ${ep.number} 集` : ''
   // 上游集名常常就是「第1集」，和前缀重复时不再追加
@@ -481,6 +490,8 @@ export function PlayPage() {
       onMouseMove={pokeControls}
       onMouseLeave={() => playing && setControlsOn(false)}
     >
+      {/* 左：播放卡片（画面 + HUD） */}
+      <div className={css.playerCard}>
       {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
       <div className={css.stage} onClick={togglePlay} onDoubleClick={toggleFullscreen}>
         {phase === 'ready' && src && ep && (
@@ -692,11 +703,9 @@ export function PlayPage() {
               </button>
 
               <button
-                className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
+                className={css.textBtn}
                 onClick={() => {
-                  setShowEps((v) => !v)
-                  setShowQuality(false)
-                  setShowRate(false)
+                  focusCurrentEp()
                   pokeControls()
                 }}
               >
@@ -707,36 +716,19 @@ export function PlayPage() {
         </div>
       </div>
 
-      {/* 选集抽屉 */}
-      {showEps && (
-        <>
-          <div className={css.drawerMask} onClick={() => setShowEps(false)} />
-          <aside className={css.drawer}>
-            <div className={css.drawerHead}>
-              <span>选集{eps.length ? `（共 ${eps.length} 集）` : ''}</span>
-              <button className={css.iconBtn} onClick={() => setShowEps(false)} aria-label="关闭">
-                <svg viewBox="0 0 24 24" width="18" height="18">
-                  <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.2"
-                    strokeLinecap="round" />
-                </svg>
-              </button>
-            </div>
-            <div className={css.epGrid} ref={epGridRef}>
-              {eps.map((e, i) => (
-                <button
-                  key={e.id}
-                  data-current={i === idx}
-                  className={`${css.epItem} ${i === idx ? css.epOn : ''}`}
-                  onClick={() => goEp(i)}
-                  title={e.title || `第${e.number}集`}
-                >
-                  {e.number}
-                </button>
-              ))}
-            </div>
-          </aside>
-        </>
-      )}
+      </div>
+      {/* /播放卡片 */}
+
+      {/* 右：选集 / 简介 / 评论 / 弹幕 常驻面板 */}
+      <PlaySidePanel
+        title={title}
+        total={eps.length}
+        eps={eps}
+        idx={idx}
+        detail={detail}
+        onPick={goEp}
+        onClose={exitPlayer}
+      />
     </div>
   )
 }

@@ -69,8 +69,8 @@ export function AppShell({ route }: { route: Route }) {
             <KeepAlive group={route.group} renderGroup={renderGroup} />
           )}
         </main>
-        {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出；播放态沉浸隐藏 */}
-        <SideNav immersive={isPlay} />
+        {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出 */}
+        <SideNav />
       </div>
     </div>
   )
