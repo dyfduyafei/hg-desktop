@@ -303,10 +303,10 @@
   padding: 0 28px 16px;
 }
 
-/* 进度条通栏：向控件行两侧外扩，只给滑块圆点留一点边距 */
+/* 进度条通栏：贴到播放卡左右边缘（控件行自身仍保留 28px 内边距） */
 .scrubFull {
-  margin: 0 -16px 8px;
-  padding: 0 4px;
+  margin: 0 -28px 8px;
+  padding: 0;
 }
 
 .timeCode {

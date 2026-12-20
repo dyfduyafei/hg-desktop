@@ -859,7 +859,7 @@ export function PlayPage() {
               <DmHeatmap items={dm} duration={duration} ratio={progressRatio} />
               <div className={css.trackBuffered} style={{ width: `${buffered * 100}%` }} />
               <div className={css.trackFill} style={{ width: `${progressRatio * 100}%` }} />
-              <div className={css.trackKnob} style={{ left: `${progressRatio * 100}%` }} />
+              <div className={css.trackKnob} style={{ left: `clamp(6px, ${progressRatio * 100}%, calc(100% - 6px))` }} />
             </div>
           </div>
 
