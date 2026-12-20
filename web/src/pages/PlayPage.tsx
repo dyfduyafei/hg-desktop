@@ -1038,6 +1038,8 @@ export function PlayPage() {
           seriesId={seriesId}
           episodeId={ep?.id}
           danmaku={dm}
+          current={current}
+          onSeek={seekTo}
           onPick={goEp}
           onClose={() => setShowEps(false)}
         />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, img, type CommentItem, type DanmakuItem, type Episode, type SeriesDetail } from '../api'
 import { EmojiText } from '../app/emoji'
 import css from './PlaySidePanel.module.css'
@@ -18,6 +18,9 @@ type Props = {
   seriesId: string
   episodeId?: string
   danmaku: DanmakuItem[]
+  /** 当前播放秒数，用来在弹幕列表里实时定位 */
+  current: number
+  onSeek: (sec: number) => void
   onPick: (index: number) => void
   onClose: () => void
 }
@@ -31,6 +34,8 @@ export function PlaySidePanel({
   seriesId,
   episodeId,
   danmaku,
+  current,
+  onSeek,
   onPick,
   onClose,
 }: Props) {
@@ -144,7 +149,9 @@ export function PlaySidePanel({
           />
         )}
 
-        {tab === 'danmaku' && <DanmakuView items={danmaku} />}
+        {tab === 'danmaku' && (
+          <DanmakuView items={danmaku} current={current} onSeek={onSeek} />
+        )}
       </div>
     </aside>
   )
@@ -158,25 +165,80 @@ function clockOf(ms: number): string {
   return `${m}:${String(s % 60).padStart(2, '0')}`
 }
 
-function DanmakuView({ items }: { items: DanmakuItem[] }) {
+function DanmakuView({
+  items,
+  current,
+  onSeek,
+}: {
+  items: DanmakuItem[]
+  current: number
+  onSeek: (sec: number) => void
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+  /* 用户自己滚了列表就先别抢镜头，静一会儿再恢复跟随 */
+  const manualAt = useRef(0)
+
+  /* 当前该条：offset 刚过去的那一条 */
+  const activeIdx = useMemo(() => {
+    const ms = Math.max(0, current) * 1000
+    let k = -1
+    for (let i = 0; i < items.length; i += 1) {
+      if (items[i].offset_ms <= ms) k = i
+      else break
+    }
+    return k
+  }, [items, current])
+
+  useEffect(() => {
+    if (activeIdx < 0) return
+    if (Date.now() - manualAt.current < 4000) return
+    const box = listRef.current
+    const el = box?.querySelector<HTMLElement>(`[data-dm="${activeIdx}"]`)
+    if (!box || !el) return
+    const top = el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2
+    box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+  }, [activeIdx])
+
   return (
     <div className={css.dm}>
       <div className={css.dmBar}>
         <span className={css.dmCount}>这一集 {items.length} 条</span>
-        <span className={css.dmNote}>开关与发送在播放器底部</span>
+        <span className={css.dmNote}>跟随播放定位 · 点一条跳过去</span>
       </div>
 
       {items.length === 0 ? (
         <div className={css.placeholder}>这一集还没有弹幕</div>
       ) : (
-        <div className={css.dmList}>
-          {items.map((d) => (
-            <div key={d.id} className={css.dmRow}>
-              <span className={css.dmTime}>{clockOf(d.offset_ms)}</span>
-              <span className={css.dmText}>{d.text}</span>
-              {d.local && <i className={css.dmLocal}>本地</i>}
-            </div>
-          ))}
+        <div
+          className={css.dmList}
+          ref={listRef}
+          onWheel={() => {
+            manualAt.current = Date.now()
+          }}
+          onPointerDown={() => {
+            manualAt.current = Date.now()
+          }}
+        >
+          {items.map((d, i) => {
+            const on = i === activeIdx
+            const past = i < activeIdx
+            return (
+              <button
+                key={d.id}
+                data-dm={i}
+                data-on={on ? 'true' : undefined}
+                className={`${css.dmRow} ${on ? css.dmRowOn : ''} ${past ? css.dmRowPast : ''}`}
+                onClick={() => onSeek(d.offset_ms / 1000)}
+                title="跳到这条弹幕的时间点"
+              >
+                <span className={css.dmTime}>{clockOf(d.offset_ms)}</span>
+                <span className={css.dmText}>
+                  <EmojiText text={d.text} />
+                </span>
+                {d.local && <i className={css.dmLocal}>本地</i>}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>

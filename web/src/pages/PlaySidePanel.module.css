@@ -217,22 +217,63 @@
 
 
 .dmList {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  max-height: calc(100vh - 330px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .dmRow {
+  position: relative;
+  width: 100%;
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 7px 8px;
+  border-radius: 8px;
   font-size: 13px;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.2s ease;
 }
-.dmRow:last-child {
-  border-bottom: 0;
+
+.dmRow:hover {
+  background: var(--bg-sunken);
+}
+
+/* 已播过的条目压暗，当前这条高亮并左侧描一道主题色 */
+.dmRowPast {
+  opacity: 0.42;
+}
+
+.dmRowOn {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  opacity: 1;
+}
+
+.dmRowOn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+
+.dmRowOn .dmTime {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dmRowOn .dmText {
+  font-weight: 600;
 }
 
 .dmTime {

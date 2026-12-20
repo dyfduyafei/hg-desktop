@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DanmakuItem } from '../api'
+import { EmojiText } from '../app/emoji'
 import css from './DanmakuLayer.module.css'
 
 /** 一条弹幕从右到左飞完的时长（秒） */
@@ -82,7 +83,12 @@ export function DanmakuLayer({
     widths.current = []
   }, [])
 
-  useLayoutEffect(resetWidths, [items, font, resetWidths])
+  useLayoutEffect(() => {
+    resetWidths()
+    /* 表情图是后到的（拉清单需要一次请求），1.2s 后清一次测量缓存，避免按 [笑哭] 文本宽度算 */
+    const t = window.setTimeout(resetWidths, 1200)
+    return () => window.clearTimeout(t)
+  }, [items, font, resetWidths])
 
   /* 主循环：只在时间处于 [offset, offset+TRAVEL] 的弹幕可见，位置随时间线性推 */
   useEffect(() => {
@@ -134,7 +140,7 @@ export function DanmakuLayer({
             className={`${css.item} ${it.local ? css.local : ''}`}
             style={{ fontSize: `${font}px`, opacity, lineHeight: `${laneH}px` }}
           >
-            {it.text}
+            <EmojiText text={it.text} />
           </span>
         ))}
       </div>
