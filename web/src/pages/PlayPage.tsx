@@ -152,6 +152,16 @@ export function PlayPage() {
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
+  /* 清屏时通知外壳：把左侧悬浮导航一并收起（沉浸态不留任何浮层） */
+  useEffect(() => {
+    const el = document.documentElement
+    if (clean) el.dataset.hgClean = '1'
+    else delete el.dataset.hgClean
+    return () => {
+      delete el.dataset.hgClean
+    }
+  }, [clean])
+
   const [showEps, setShowEps] = useState(true)
   const [showQuality, setShowQuality] = useState(false)
   const [showRate, setShowRate] = useState(false)
