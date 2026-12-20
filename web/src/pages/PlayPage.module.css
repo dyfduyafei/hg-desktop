@@ -1,7 +1,12 @@
 .root {
   position: absolute;
-  /* 中间工作区：左播放卡 + 右信息面板，浮在浅灰内容底上 */
-  inset: 8px 12px 12px;
+  /* 中间工作区：左播放卡 + 右信息面板，浮在浅灰内容底上。
+     左边留出常驻悬浮 rail 的位置（rail 12+56，再留 24 呼吸 = 92），
+     与其他页面内容起点对齐，播放器不压在导航下面。 */
+  top: 8px;
+  right: var(--content-pad-x);
+  bottom: 12px;
+  left: var(--content-pad-l);
   display: flex;
   gap: 12px;
   background: transparent;
