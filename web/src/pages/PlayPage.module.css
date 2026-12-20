@@ -1,8 +1,11 @@
 .root {
   position: absolute;
-  inset: 0;
+  /* 嵌在中间内容区里的悬浮面板：与顶栏/窗口边缘留出呼吸距，圆角 + 投影 */
+  inset: 10px 14px 14px;
   background: #000;
   overflow: hidden;
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-float);
   color: rgba(255, 255, 255, 0.92);
   user-select: none;
 }

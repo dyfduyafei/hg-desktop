@@ -21,7 +21,7 @@ const ORDER = [
   '/new',
 ]
 
-export function SideNav() {
+export function SideNav({ immersive = false }: { immersive?: boolean }) {
   const route = useRoute()
   const bump = useNavStore((s) => s.bump)
 
@@ -38,8 +38,11 @@ export function SideNav() {
   }
 
   return (
-    <aside className={css.rail}>
-      <nav className={css.list}>
+    <>
+      {/* 沉浸（播放）态：左缘唤出热区，鼠标贴到最左才把导航滑回 */}
+      {immersive && <span className={css.edge} aria-hidden />}
+      <aside className={`${css.rail} ${immersive ? css.railImmersive : ''}`}>
+        <nav className={css.list}>
         {ORDER.map((to) => {
           const item = MAIN_NAV.find((n) => n.to === to)
           if (!item) return null
@@ -59,6 +62,7 @@ export function SideNav() {
           )
         })}
       </nav>
-    </aside>
+      </aside>
+    </>
   )
 }
