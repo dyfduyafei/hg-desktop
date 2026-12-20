@@ -291,7 +291,6 @@ export function PlayPage() {
       }
       setShowQuality(false)
       setShowRate(false)
-      setShowEps(false)
       setIdx(target)
       const e = eps[target]
       if (e) {
@@ -325,16 +324,52 @@ export function PlayPage() {
     }, 350)
   }, [seriesId])
 
-  /* 键盘：空格播放暂停，←/→ 快退快进，Esc 关面板 */
+  /* 切上一集/下一集：滚轮、触摸板、↑↓ 共用 */
+  const stepEp = useCallback(
+    (dir: number) => {
+      const target = idx + dir
+      if (target < 0 || target >= eps.length) return
+      goEp(target)
+      pokeControls()
+    },
+    [idx, eps.length, goEp, pokeControls],
+  )
+
+  /* 滚轮/触摸板切集：纵向滚一格 = 换一集，420ms 内只认一次，避免触摸板连跳 */
+  const wheelLockRef = useRef(0)
+  const onWheel = useCallback(
+    (e: React.WheelEvent) => {
+      if (Math.abs(e.deltaY) < 6) return
+      const now = Date.now()
+      if (now - wheelLockRef.current < 420) return
+      wheelLockRef.current = now
+      stepEp(e.deltaY > 0 ? 1 : -1)
+    },
+    [stepEp],
+  )
+
+  /* 键盘：空格播放暂停，←/→ 快退快进，↑/↓ 切上下集，Esc 先收菜单再收抽屉 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowEps(false)
-        setShowQuality(false)
-        setShowRate(false)
+        if (showQuality) return setShowQuality(false)
+        if (showRate) return setShowRate(false)
+        if (showEps) return setShowEps(false)
         return
       }
-      if (showEps || showQuality || showRate) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        stepEp(-1)
+        return
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        stepEp(1)
+        return
+      }
+      if (showQuality || showRate) return
       if (e.code === 'Space') {
         e.preventDefault()
         togglePlay()
@@ -349,7 +384,7 @@ export function PlayPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, stepEp])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -490,7 +525,7 @@ export function PlayPage() {
       onMouseLeave={() => playing && setControlsOn(false)}
     >
       {/* 左：播放卡片（画面 + HUD） */}
-      <div className={css.playerCard}>
+      <div className={css.playerCard} onWheel={onWheel}>
       {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
       <div className={css.stage} onClick={togglePlay} onDoubleClick={toggleFullscreen}>
         {phase === 'ready' && src && ep && (
