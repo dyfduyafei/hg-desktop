@@ -11,11 +11,16 @@
   align-content: center;
   padding: 0 20px;
   background: transparent;
-  /* 顶栏下沿细线：作为标题栏与内容的参考分隔线 */
-  border-bottom: 1px solid var(--line);
+  /* 顶栏下沿分隔线默认隐藏，仅在开发选项「显示参考线」时画成红线；
+     保留 1px 透明边框占位，避免开关切换时内容上下抖动 */
+  border-bottom: 1px solid transparent;
   /* 搜索面板要盖在内容上，顶栏自己得抬一层 */
   position: relative;
   z-index: 60;
+}
+
+:global(html[data-hg-guides='1']) .topbar {
+  border-bottom-color: rgba(240, 50, 77, 0.72);
 }
 
 /* —— 左：品牌（无平台下拉箭头） —— */

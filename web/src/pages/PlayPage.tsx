@@ -195,14 +195,12 @@ export function PlayPage() {
     return () => window.clearInterval(t)
   }, [dbg])
 
-  /* 开发选项：开参考线时通知外壳把播放页的竖线画出来 */
+  /* 开发选项：参考线是全局开关，只同步 html 属性；离开播放页不清除，
+     这样首页/我的等页面也能继续显示布局参考线。首屏由 main.tsx 初始化。 */
   useEffect(() => {
     const el = document.documentElement
     if (guides) el.dataset.hgGuides = '1'
     else delete el.dataset.hgGuides
-    return () => {
-      delete el.dataset.hgGuides
-    }
   }, [guides])
 
   const [showEps, setShowEps] = useState<boolean>(drawerOpen)

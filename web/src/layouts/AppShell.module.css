@@ -17,7 +17,8 @@
   display: flex;
 }
 
-/* 右侧内容边线：与左侧缩进线同款，标出正文右边界（窗口右留白 28） */
+/* 左右结构参考线：默认不显示，只在开发选项「显示参考线」打开时画成红线。
+   右线标出正文右边界（窗口右留白 28）。 */
 .body::after {
   content: '';
   position: absolute;
@@ -25,13 +26,11 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--line);
-  z-index: 55;
+  display: none;
   pointer-events: none;
 }
 
-/* 内容缩进参考线：紧贴悬浮导航右缘（rail 左 12 + 宽 56 = 68），
-   与内容起点 92 之间留 24px 呼吸，不压在卡片左缘上 */
+/* 左线：紧贴悬浮导航右缘（rail 左 12 + 宽 56 + 间距 12 = 80） */
 .body::before {
   content: '';
   position: absolute;
@@ -39,8 +38,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--line);
-  z-index: 55;
+  display: none;
   pointer-events: none;
 }
 
@@ -60,16 +58,11 @@
 .bodyPlay .viewport {
   background: var(--bg-sunken);
 }
-.bodyPlay::before,
-.bodyPlay::after {
-  display: none;
-}
 
-/* 开发选项：播放设置里打开「显示参考线」时，把播放页的竖线也画出来 */
-:global(html[data-hg-guides='1']) .bodyPlay::before,
-:global(html[data-hg-guides='1']) .bodyPlay::after {
+/* 开发选项：打开「显示参考线」后，所有页面都画出左右竖线（红色） */
+:global(html[data-hg-guides='1']) .body::before,
+:global(html[data-hg-guides='1']) .body::after {
   display: block;
-  width: 1px;
   background: rgba(240, 50, 77, 0.72);
   z-index: 60;
 }
