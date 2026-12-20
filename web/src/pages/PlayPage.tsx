@@ -64,7 +64,7 @@ export function PlayPage() {
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
-  const [showEps, setShowEps] = useState(false)
+  const [showEps, setShowEps] = useState(true)
   const [showQuality, setShowQuality] = useState(false)
   const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
@@ -351,11 +351,10 @@ export function PlayPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate])
 
-  /* 选集面板打开时把当前集滚到可见区 */
-  const epGridRef = useRef<HTMLDivElement | null>(null)
+  /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
     if (!showEps) return
-    const el = epGridRef.current?.querySelector<HTMLButtonElement>('[data-current="true"]')
+    const el = document.querySelector<HTMLElement>('[data-eps-grid] [data-current="true"]')
     el?.scrollIntoView({ block: 'center' })
   }, [showEps])
 
@@ -703,11 +702,16 @@ export function PlayPage() {
               </button>
 
               <button
-                className={css.textBtn}
+                className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
                 onClick={() => {
+                  setShowEps((v) => !v)
+                  setShowQuality(false)
+                  setShowRate(false)
                   focusCurrentEp()
                   pokeControls()
                 }}
+                aria-pressed={showEps}
+                title={showEps ? '收起选集面板' : '展开选集面板'}
               >
                 选集{eps.length ? ` ${eps.length}` : ''}
               </button>
@@ -719,18 +723,20 @@ export function PlayPage() {
       </div>
       {/* /播放卡片 */}
 
-      {/* 右：选集 / 简介 / 评论 / 弹幕 常驻面板 */}
-      <PlaySidePanel
-        title={title}
-        total={eps.length}
-        eps={eps}
-        idx={idx}
-        detail={detail}
-        seriesId={seriesId}
-        episodeId={ep?.id}
-        onPick={goEp}
-        onClose={exitPlayer}
-      />
+      {/* 右：抽屉式面板（默认打开，可关闭；关闭后播放卡自动铺满） */}
+      <div className={`${css.sideDrawer} ${showEps ? css.sideDrawerOpen : ''}`}>
+        <PlaySidePanel
+          title={title}
+          total={eps.length}
+          eps={eps}
+          idx={idx}
+          detail={detail}
+          seriesId={seriesId}
+          episodeId={ep?.id}
+          onPick={goEp}
+          onClose={() => setShowEps(false)}
+        />
+      </div>
     </div>
   )
 }
