@@ -1,47 +1,49 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Episode, SeriesDetail } from '../api'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, img, type CommentItem, type Episode, type SeriesDetail } from '../api'
+import { EmojiText } from '../app/emoji'
 import css from './PlaySidePanel.module.css'
 
 type Tab = 'eps' | 'intro' | 'comments' | 'danmaku'
+type CommentScope = 'ep' | 'series'
 
+/** 选集分组：与参考客户端一致，每组 30 集 */
 const GROUP_SIZE = 30
 
-interface PlaySidePanelProps {
+type Props = {
   title: string
   total: number
   eps: Episode[]
   idx: number
-  detail: SeriesDetail | null
+  detail?: SeriesDetail | null
+  seriesId: string
+  episodeId?: string
   onPick: (index: number) => void
   onClose: () => void
 }
 
-/**
- * 播放页右侧常驻面板：选集（分组 + 5 列网格）/ 简介 / 评论 / 弹幕。
- * 评论与弹幕内容在后续迭代接入，先保留 tab 结构与占位。
- */
-export function PlaySidePanel({ title, total, eps, idx, detail, onPick, onClose }: PlaySidePanelProps) {
+export function PlaySidePanel({
+  title,
+  total,
+  eps,
+  idx,
+  detail,
+  seriesId,
+  episodeId,
+  onPick,
+  onClose,
+}: Props) {
   const [tab, setTab] = useState<Tab>('eps')
   const [group, setGroup] = useState(0)
 
-  const groups = useMemo(() => {
-    const count = Math.ceil(eps.length / GROUP_SIZE)
-    return Array.from({ length: count }, (_, g) => ({
-      g,
-      start: g * GROUP_SIZE + 1,
-      end: Math.min((g + 1) * GROUP_SIZE, eps.length),
-    }))
-  }, [eps.length])
+  const groupCount = Math.max(1, Math.ceil(eps.length / GROUP_SIZE))
+  const safeGroup = Math.min(group, groupCount - 1)
+  const start = safeGroup * GROUP_SIZE
+  const shown = eps.slice(start, start + GROUP_SIZE)
 
-  // 外部切集（自动连播 / 上下集）时，把选集分组跟随到当前集
+  // 切集后自动跳到该集所在分组
   useEffect(() => {
     setGroup(Math.floor(idx / GROUP_SIZE))
   }, [idx])
-
-  const shown = useMemo(
-    () => eps.slice(group * GROUP_SIZE, group * GROUP_SIZE + GROUP_SIZE),
-    [eps, group],
-  )
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'eps', label: '选集' },
@@ -54,21 +56,21 @@ export function PlaySidePanel({ title, total, eps, idx, detail, onPick, onClose 
     <aside className={css.panel}>
       <div className={css.head}>
         <div className={css.titleRow}>
-          <span className={css.title} title={title}>
+          <div className={css.title} title={title}>
             {title}
-          </span>
+          </div>
           <button className={css.close} onClick={onClose} aria-label="关闭面板">
-            <svg viewBox="0 0 24 24" width="18" height="18">
+            <svg viewBox="0 0 24 24" width="16" height="16">
               <path
                 d="M6 6l12 12M18 6L6 18"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="2.2"
                 strokeLinecap="round"
               />
             </svg>
           </button>
         </div>
-        <div className={css.sub}>{total > 0 ? `全 ${total} 集` : '选集加载中…'}</div>
+        <div className={css.sub}>全 {total || eps.length} 集</div>
       </div>
 
       <div className={css.tabs}>
@@ -86,28 +88,33 @@ export function PlaySidePanel({ title, total, eps, idx, detail, onPick, onClose 
       <div className={css.body}>
         {tab === 'eps' && (
           <>
-            {groups.length > 1 && (
+            {groupCount > 1 && (
               <div className={css.groups}>
-                {groups.map((it) => (
-                  <button
-                    key={it.g}
-                    className={`${css.pill} ${group === it.g ? css.pillOn : ''}`}
-                    onClick={() => setGroup(it.g)}
-                  >
-                    {it.start}-{it.end}
-                  </button>
-                ))}
+                {Array.from({ length: groupCount }, (_, g) => {
+                  const from = g * GROUP_SIZE + 1
+                  const to = Math.min((g + 1) * GROUP_SIZE, eps.length)
+                  return (
+                    <button
+                      key={g}
+                      className={`${css.pill} ${g === safeGroup ? css.pillOn : ''}`}
+                      onClick={() => setGroup(g)}
+                    >
+                      {from}-{to}
+                    </button>
+                  )
+                })}
               </div>
             )}
+
             <div className={css.grid} data-eps-grid>
               {shown.map((e, i) => {
                 // 全局下标：分组偏移 + 组内位置
-                const globalIndex = group * GROUP_SIZE + i
+                const globalIndex = start + i
                 const active = globalIndex === idx
                 return (
                   <button
                     key={e.id}
-                    data-current={active}
+                    data-current={active ? 'true' : undefined}
                     className={`${css.ep} ${active ? css.epOn : ''}`}
                     onClick={() => onPick(globalIndex)}
                     title={e.title || `第${e.number}集`}
@@ -120,20 +127,198 @@ export function PlaySidePanel({ title, total, eps, idx, detail, onPick, onClose 
           </>
         )}
 
-        {tab === 'intro' && (
-          <div className={css.intro}>
-            {detail?.description?.trim() || '暂无简介。'}
-          </div>
-        )}
+        {tab === 'intro' &&
+          (detail?.description ? (
+            <p className={css.intro}>{detail.description}</p>
+          ) : (
+            <div className={css.placeholder}>暂无简介</div>
+          ))}
 
         {tab === 'comments' && (
-          <div className={css.placeholder}>评论区即将接入</div>
+          <CommentsView
+            seriesId={seriesId}
+            episodeId={episodeId}
+            episodeNumber={eps[idx]?.number}
+          />
         )}
 
-        {tab === 'danmaku' && (
-          <div className={css.placeholder}>弹幕面板即将接入</div>
-        )}
+        {tab === 'danmaku' && <div className={css.placeholder}>弹幕功能即将接入</div>}
       </div>
     </aside>
+  )
+}
+
+/* ---------------- 评论 ---------------- */
+
+function fmtTime(ts?: number): string {
+  if (!ts) return ''
+  // 内核时间可能是秒，也可能是毫秒
+  const ms = ts > 1e12 ? ts : ts * 1000
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return ''
+  const diff = Date.now() - ms
+  if (diff < 60_000) return '刚刚'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}分钟前`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}小时前`
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}天前`
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+function CommentsView({
+  seriesId,
+  episodeId,
+  episodeNumber,
+}: {
+  seriesId: string
+  episodeId?: string
+  episodeNumber?: number
+}) {
+  const canEpisode = Boolean(episodeId)
+  const [scope, setScope] = useState<CommentScope>(canEpisode ? 'ep' : 'series')
+  const [items, setItems] = useState<CommentItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [cursor, setCursor] = useState('')
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const reqId = useRef(0)
+
+  // 本集随切集换 id；本剧只跟剧 id
+  const targetId = scope === 'ep' ? episodeId : seriesId
+
+  const fetchFirst = useCallback(async () => {
+    if (!seriesId || !targetId) return
+    const rid = ++reqId.current
+    setLoading(true)
+    setError('')
+    setItems([])
+    setCursor('')
+    setHasMore(false)
+    try {
+      const page =
+        scope === 'ep' && episodeId
+          ? await api.episodeComments(seriesId, episodeId, '', 20)
+          : await api.comments(seriesId, '', 20)
+      if (rid !== reqId.current) return
+      setItems(page.items ?? [])
+      setTotal(page.total ?? 0)
+      setCursor(page.cursor ?? '')
+      setHasMore(Boolean(page.has_more))
+      if (page.unavailable) setError(page.reason || '评论暂时取不到')
+    } catch {
+      if (rid === reqId.current) setError('评论加载失败，请稍后重试')
+    } finally {
+      if (rid === reqId.current) setLoading(false)
+    }
+  }, [seriesId, episodeId, scope, targetId])
+
+  useEffect(() => {
+    // 没有分集 id 时强制落在剧评
+    if (scope === 'ep' && !episodeId) {
+      setScope('series')
+      return
+    }
+    fetchFirst()
+  }, [fetchFirst, scope, episodeId])
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore || !cursor) return
+    setLoadingMore(true)
+    try {
+      const page =
+        scope === 'ep' && episodeId
+          ? await api.episodeComments(seriesId, episodeId, cursor, 20)
+          : await api.comments(seriesId, cursor, 20)
+      setItems((prev) => {
+        const seen = new Set(prev.map((x) => x.id))
+        return [...prev, ...(page.items ?? []).filter((x) => !seen.has(x.id))]
+      })
+      setCursor(page.cursor ?? '')
+      setHasMore(Boolean(page.has_more))
+    } catch {
+      // 翻页失败保留已加载内容，下次可再点
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  return (
+    <div className={css.cm}>
+      {canEpisode && (
+        <div className={css.scopeBar}>
+          <button
+            className={`${css.pill} ${scope === 'ep' ? css.pillOn : ''}`}
+            onClick={() => setScope('ep')}
+          >
+            本集{episodeNumber ? ` ${episodeNumber}` : ''}
+          </button>
+          <button
+            className={`${css.pill} ${scope === 'series' ? css.pillOn : ''}`}
+            onClick={() => setScope('series')}
+          >
+            本剧
+          </button>
+          {total > 0 && <span className={css.cmCount}>{total} 条</span>}
+        </div>
+      )}
+
+      {loading ? (
+        <div className={css.placeholder}>评论加载中…</div>
+      ) : error && items.length === 0 ? (
+        <div className={css.placeholder}>
+          <div>{error}</div>
+          <button className={css.retry} onClick={fetchFirst}>
+            重试
+          </button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className={css.placeholder}>还没有评论，来抢沙发～</div>
+      ) : (
+        <>
+          <div className={css.cmList}>
+            {items.map((c) => (
+              <div key={c.id} className={css.cmItem}>
+                <div className={css.cmAva}>
+                  {c.avatar ? (
+                    <img src={img(c.avatar)} alt="" />
+                  ) : (
+                    <span>{(c.user || '匿').slice(0, 1)}</span>
+                  )}
+                </div>
+                <div className={css.cmMain}>
+                  <div className={css.cmName}>
+                    {c.user || '匿名用户'}
+                    {c.local && <i className={css.cmLocal}>本地</i>}
+                    {c.location && <i className={css.cmLoc}>{c.location}</i>}
+                  </div>
+                  <p className={css.cmText}>
+                    <EmojiText text={c.text} />
+                  </p>
+                  <div className={css.cmMeta}>
+                    {c.created_at ? <span>{fmtTime(c.created_at)}</span> : null}
+                    <span>♥ {c.likes || 0}</span>
+                    {c.replies ? <span>回复 {c.replies}</span> : null}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className={css.moreWrap}>
+            {loadingMore ? (
+              <span className={css.moreTip}>加载中…</span>
+            ) : hasMore ? (
+              <button className={css.moreBtn} onClick={loadMore}>
+                加载更多
+              </button>
+            ) : (
+              <span className={css.moreTip}>没有更多了</span>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   )
 }

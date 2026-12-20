@@ -726,6 +726,8 @@ export function PlayPage() {
         eps={eps}
         idx={idx}
         detail={detail}
+        seriesId={seriesId}
+        episodeId={ep?.id}
         onPick={goEp}
         onClose={exitPlayer}
       />

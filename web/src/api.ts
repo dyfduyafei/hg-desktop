@@ -230,6 +230,8 @@ export type CommentItem = {
   replies?: number
   created_at?: number
   location?: string
+  /** 内核本地写入、官方尚未回显的评论 */
+  local?: boolean
 }
 
 export type CommentPage = {
@@ -326,6 +328,13 @@ export const api = {
     get<CommentPage>(
       `/api/comments?series=${encodeURIComponent(series)}&episode=&scope=series` +
         `&cursor=${encodeURIComponent(cursor)}&count=${count}`,
+    ),
+  /** 分集评论（scope=episode，group_id 传当前集 id；游标为不透明串/偏移量） */
+  episodeComments: (series: string, episode: string, cursor = '', count = 20) =>
+    get<CommentPage>(
+      `/api/comments?series=${encodeURIComponent(series)}&episode=${encodeURIComponent(
+        episode,
+      )}&scope=episode&cursor=${encodeURIComponent(cursor)}&count=${count}`,
     ),
   /** 演员主页的作品列表（也用来核对同名演员是谁） */
   actorWorks: (userId: string, cursor = '') =>

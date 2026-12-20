@@ -172,7 +172,140 @@
 .placeholder {
   display: grid;
   place-items: center;
+  gap: 12px;
   min-height: 220px;
   font-size: 13px;
+  color: var(--text-3);
+  text-align: center;
+  padding: 0 20px;
+}
+
+.retry {
+  padding: 6px 18px;
+  font-size: 13px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+
+/* ---------- 评论 ---------- */
+.cm {
+  display: flex;
+  flex-direction: column;
+}
+
+.scopeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cmCount {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.cmList {
+  display: flex;
+  flex-direction: column;
+}
+
+.cmItem {
+  display: flex;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cmItem:first-child {
+  padding-top: 2px;
+}
+
+.cmAva {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--bg-sunken);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.cmAva img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cmMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.cmName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.cmLoc,
+.cmLocal {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.cmLocal {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.cmText {
+  margin: 5px 0 6px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.cmMeta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.moreWrap {
+  display: grid;
+  place-items: center;
+  padding: 16px 0 4px;
+}
+
+.moreBtn {
+  padding: 7px 22px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+  border-radius: 999px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.moreBtn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.moreTip {
+  font-size: 12px;
   color: var(--text-3);
 }
