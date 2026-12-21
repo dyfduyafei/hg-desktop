@@ -6,7 +6,7 @@
    ============================================================ */
 :root {
   /* —— 窗口 chrome —— */
-  --topbar-h: 52px;            /* 整条标题栏。红绿灯 AX 实测中心在窗口 y=26（勿改 trafficLightPosition），52/2=26，栏内居中即与灯对齐 */
+  --topbar-h: 52px;            /* 标题栏中线为 y=26；Rust 会按窗口坐标动态居中红绿灯，兼容旧版 macOS */
   --traffic-safe-x: 98px;     /* 红绿灯右侧安全宽度（灯到品牌图标的间距） */
   --search-h: 32px;
   --content-pad-x: 28px;
@@ -40,6 +40,12 @@
   --nav-bg: #ffffff;          /* 悬浮 rail */
   --bg-elevated: #ffffff;     /* 卡片 / 浮层 / 胶囊 */
   --bg-sunken: #f1f1f3;       /* 中性填充 */
+  --canvas-bg: #f4f5f8;       /* 画布卡片化：窗口底色，播放器/抽屉/导航浮于其上 */
+  --canvas-pad: 12px;         /* 卡片到窗口/彼此的呼吸间距 */
+  --canvas-radius: 16px;      /* 悬浮卡片统一圆角 */
+  /* 边距只有 12px：不用大偏移/大模糊投影（会在底部留白里积成脏灰带并被窗口裁断），
+     靠卡片自身描边 + 极轻短阴影表达层次。 */
+  --shadow-canvas: 0 1px 2px rgba(20, 20, 40, 0.05), 0 4px 14px rgba(20, 20, 40, 0.06);
   --bg-hover: rgba(0, 0, 0, 0.05);
   --bg-active: #ececee;       /* rail 选中块（中性灰，不用红） */
   --text: #1b1b1f;
@@ -66,6 +72,8 @@
   --rail-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --bg-elevated: #232328;
   --bg-sunken: #2b2b31;
+  --canvas-bg: #0e0e11;
+  --shadow-canvas: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.38);
   --bg-hover: rgba(255, 255, 255, 0.07);
   --bg-active: #34343b;
   --text: #f0f0f3;

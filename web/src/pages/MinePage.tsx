@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PosterCard } from '../components/PosterCard'
+import { PosterGridSkeleton } from '../components/PosterGridSkeleton'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 import { Icon } from '../components/Icon'
 import { MINE_TABS } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
@@ -7,7 +9,7 @@ import { useRefreshNonce } from '../app/navStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
 import { accountApi, img, type MineItem, type MineList, type SyncState } from '../api'
 import { reservedAll } from '../app/reserveStore'
-import { HISTORY_EVENT } from '../app/playback'
+import { HISTORY_EVENT, loadDuration, loadPosition } from '../app/playback'
 import css from './pages.module.css'
 
 /** 二级筛选：只有预约分「已上线 / 待上线」，两组是上游分开的接口 */
@@ -17,11 +19,13 @@ const RESERVE_SUBS = [
 ] as const
 type ReserveSub = (typeof RESERVE_SUBS)[number]['key']
 
-/** 已经接上真实数据的三个 tab（点赞、追剧先不做） */
+/** 各 tab 对应的云端接口：历史 / 收藏 / 预约 / 点赞 / 追剧(书架) */
 const FETCHERS: Record<string, (cursor: string, sub: ReserveSub) => Promise<MineList>> = {
   history: (cursor) => accountApi.history(cursor),
   fav: () => accountApi.collect(),
   reserve: (cursor, sub) => accountApi.reserve(sub === 'online', cursor),
+  like: (cursor) => accountApi.like(cursor),
+  follow: (cursor) => accountApi.follow(cursor),
 }
 
 const EMPTY_TEXT: Record<string, string> = {
@@ -57,12 +61,25 @@ function epText(it: MineItem): string {
   return c > 0 ? `共${c}集` : (it.sub ?? '')
 }
 
-/** 历史进度：按集数比例，封面底部一条细线 */
+/**
+ * 历史封面进度（0~1）：
+ * 优先用本机记录的「当前集内播放比例」，换算成 (已看完的整集 + 本集比例)/总集数；
+ * 本机没有秒进度时，退回云端集数占比 n/c。总集数缺失或为 0 则不显示。
+ */
 function epProgress(it: MineItem): number | undefined {
   const n = it.episode ?? 0
   const c = it.episode_cnt ?? 0
-  if (n <= 0 || c <= 0) return undefined
-  return Math.min(1, n / c)
+  if (c <= 0) return undefined
+  if (n >= c) return 1
+  if (n <= 0) return undefined
+
+  let inEp = 1
+  if (it.episode_id) {
+    const pos = loadPosition(it.episode_id)
+    const dur = loadDuration(it.episode_id)
+    if (dur > 0 && pos > 0) inEp = Math.min(1, pos / dur)
+  }
+  return Math.min(1, Math.max(0, (n - 1 + inEp) / c))
 }
 
 /** 本机预约只存了「预计12月22日上线」这种文案，拆回时间戳给列表用 */
@@ -86,7 +103,9 @@ function publishText(ts?: number): string {
 /** 我的页：账号区 + 吸顶 tab + 网格。整个分组常驻，切 tab 不重建。 */
 export function MinePage() {
   const route = useRoute()
-  const tab = route.segments[1] ?? 'history'
+  const routeTab = route.segments[1] ?? 'history'
+  // 已下线的 tab（点赞/追剧）或非法值统一回退到历史，避免落到「还没接数据」空态
+  const tab = MINE_TABS.some((t) => t.key === routeTab) ? routeTab : 'history'
   const nonce = useRefreshNonce('mine')
 
 
@@ -100,6 +119,8 @@ export function MinePage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [reason, setReason] = useState('')
+  /** 翻页（非首屏）失败信息：只在列表底部给重试，不清空已加载内容 */
+  const [moreErr, setMoreErr] = useState('')
   /** 预约分组：已上线 / 待上线（各是一份独立列表） */
   const [sub, setSub] = useState<ReserveSub>('online')
   /** 自动落组只做一次：用户自己点「已上线」时不许再把他弹回去 */
@@ -113,6 +134,10 @@ export function MinePage() {
     online: 0,
     offline: 0,
   })
+  /** 各页签数量：历史/收藏/预约/点赞取同步快照，追剧与列表 total 用接口校正 */
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  /** 追剧数不在同步快照里，每次登录进页面静默补一次即可 */
+  const followCountTried = useRef(false)
   /** series_id → real / cartoon / ai / unknown（上游不给，得按 id 回查） */
   const [kindOf, setKindOf] = useState<Record<string, string>>({})
 
@@ -122,6 +147,7 @@ export function MinePage() {
     setCursor('')
     setHasMore(false)
     setReason('')
+    setMoreErr('')
   }
 
   const load = useCallback(
@@ -133,6 +159,7 @@ export function MinePage() {
         return
       }
       setLoading(true)
+      if (replace) setMoreErr('')
       try {
         const page = await fetcher(next, group)
         let list = page.items ?? []
@@ -152,10 +179,15 @@ export function MinePage() {
             }))
           list = [...local, ...list]
         }
-        setItems((prev) => (replace ? list : [...prev, ...list]))
+        setItems((prev) => {
+          if (replace) return list
+          const seen = new Set(prev.map((it) => it.series_id).filter(Boolean))
+          return [...prev, ...list.filter((it) => !it.series_id || !seen.has(it.series_id))]
+        })
         setCursor(page.cursor ?? '')
         setHasMore(Boolean(page.has_more) && Boolean(page.cursor))
         setReason(page.reason ?? '')
+        setMoreErr('')
         if (typeof page.online_total === 'number' || typeof page.offline_total === 'number') {
           const online = page.online_total ?? 0
           const offline = page.offline_total ?? 0
@@ -166,8 +198,27 @@ export function MinePage() {
             setSub('offline')
           }
         }
+        // 第一页用接口 total 校正页签数量（翻页不覆盖）
+        if (replace) {
+          if (key === 'reserve') {
+            if (typeof page.online_total === 'number' || typeof page.offline_total === 'number') {
+              setCounts((c) => ({
+                ...c,
+                reserve: (page.online_total ?? 0) + (page.offline_total ?? 0),
+              }))
+            } else if (typeof page.total === 'number') {
+              const total = page.total
+              setCounts((c) => ({ ...c, reserve: total }))
+            }
+          } else if (typeof page.total === 'number') {
+            const total = page.total
+            setCounts((c) => ({ ...c, [key]: total }))
+          }
+        }
       } catch (e) {
-        setReason(e instanceof Error ? e.message : String(e))
+        const msg = e instanceof Error ? e.message : String(e)
+        if (next) setMoreErr(msg)
+        else setReason(msg)
       } finally {
         setLoading(false)
       }
@@ -179,13 +230,37 @@ export function MinePage() {
   useEffect(() => {
     if (!loggedIn) {
       setSync(null)
+      setCounts({})
+      followCountTried.current = false
       return
     }
     let alive = true
     void accountApi
       .syncState()
       .then((st) => {
-        if (alive) setSync(st)
+        if (!alive) return
+        setSync(st)
+        const k = st.kinds ?? {}
+        setCounts((prev) => ({
+          ...prev,
+          history: k.history?.total ?? prev.history,
+          fav: k.collect?.total ?? prev.fav,
+          reserve: k.reserve?.total ?? prev.reserve,
+          like: k.like?.total ?? prev.like,
+        }))
+        // 追剧（书架）不在同步分类里，单独取一次总数
+        if (!followCountTried.current) {
+          followCountTried.current = true
+          accountApi
+            .follow('')
+            .then((p) => {
+              if (alive && typeof p.total === 'number') {
+                const total = p.total
+                setCounts((c) => ({ ...c, follow: total }))
+              }
+            })
+            .catch(() => undefined)
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -300,7 +375,7 @@ export function MinePage() {
                       className={css.syncBtn}
                       onClick={() => void doSync()}
                       disabled={syncBusy}
-                      title="从红果云端拉取收藏、预约、历史、点赞；本机的新改动会排队推回云端"
+                      title="从红果云端拉取收藏、预约与观看历史；本机的新改动会排队推回云端"
                     >
                       {syncBusy ? '同步中…' : '同步'}
                     </button>
@@ -353,6 +428,7 @@ export function MinePage() {
                 onClick={() => navigate(`/mine/${t.key}`)}
               >
                 {t.label}
+                {counts[t.key] ? <i className={css.tabNum}>{counts[t.key]}</i> : null}
               </button>
             ))}
           </div>
@@ -381,6 +457,8 @@ export function MinePage() {
             <div className={css.state}>
               <p className={css.stateText}>「{MINE_TABS.find((t) => t.key === tab)?.label}」还没接数据</p>
             </div>
+          ) : loading && items.length === 0 ? (
+            <PosterGridSkeleton />
           ) : items.length === 0 && !loading ? (
             <div className={css.state}>
               <p className={css.stateText}>
@@ -416,19 +494,26 @@ export function MinePage() {
                   cover={img(it.cover)}
                   hue={(i * 47 + 200) % 360}
                   onClick={() => {
-                    if (it.series_id) navigate(`/series/${it.series_id}`)
+                    if (!it.series_id) return
+                    // 历史 / 追剧卡片带上云端集号，详情页主按钮直接续播到该集
+                    const withEp = tab === 'history' || tab === 'follow'
+                    const ep =
+                      withEp && it.episode && it.episode > 0 ? `?ep=${it.episode}` : ''
+                    navigate(`/series/${it.series_id}${ep}`)
                   }}
                 />
               ))}
             </div>
           )}
 
-          {loading && <p className={css.more}>加载中…</p>}
-          {!loading && hasMore && (
-            <button className={css.moreBtn} onClick={() => void load(tab, cursor, false, sub)}>
-              加载更多
-            </button>
-          )}
+          <InfiniteLoader
+            count={items.length}
+            hasMore={hasMore}
+            loading={loading}
+            error={moreErr}
+            onLoad={() => void load(tab, cursor, false, sub)}
+            endText={null}
+          />
         </div>
       </div>
     </div>

@@ -10,12 +10,29 @@ import {
   type SeriesDetail,
 } from '../api'
 import { actorsByCastName } from '../app/actorIndex'
+import { HISTORY_EVENT, loadDuration, loadLastEpisode, loadPosition } from '../app/playback'
 import { EmojiText } from '../app/emoji'
 import { PosterCard } from '../components/PosterCard'
+import { DownloadSheet } from '../components/DownloadSheet'
+import { Icon } from '../components/Icon'
 import css from './SeriesPage.module.css'
 
 /** 选集按旧工程的口径分组：每 50 集一组，标签是「1-50」这种区间 */
 const EP_GROUP = 50
+
+/**
+ * 本机预约标记：上游只开放预约列表/取消，没有「添加预约」接口，
+ * 未同步到账号的预约只能像旧版一样存在本机（series_id -> 预约时间）。
+ */
+const LOCAL_RESERVE_KEY = 'hg-reserve'
+function readLocalReserve(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(LOCAL_RESERVE_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
 
 /** 演员行里抠上游 actor_ids（有的剧给、有的只给名字，所以整块是尽力而为） */
 function actorIdsOf(rows?: { kind?: number; schema?: string }[]): string[] {
@@ -83,7 +100,37 @@ export function SeriesPage() {
   // 页签跟旧工程一致：选集（含演员/相关推荐）/ 剧评 / 猜你喜欢
   const [dTab, setDTab] = useState<'eps' | 'reviews' | 'guess'>('eps')
   const [busy, setBusy] = useState(false)
+  const [dlOpen, setDlOpen] = useState(false)
+  // 待上线剧从预约列表匹配到的期待文案（如「947万期待」）与档期
+  const [reserveText, setReserveText] = useState('')
+  const [reserveAt, setReserveAt] = useState<number | undefined>(undefined)
+  // remoteItemId：账号里真实存在的预约条目 id（可取消）；localRsv：仅本机标记
+  const [remoteItemId, setRemoteItemId] = useState('')
+  const [localRsv, setLocalRsv] = useState(false)
+  const [rsvBusy, setRsvBusy] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  // 主按钮续播集：进页面读一次；从播放页返回（历史变更事件）或 pageshow 时刷新
+  const [resumeEp, setResumeEp] = useState(0)
+  // 仅用于从播放页返回后触发选集格进度条重读 localStorage
+  const [, setProgTick] = useState(0)
+  useEffect(() => {
+    const read = () => {
+      const local = loadLastEpisode(id)
+      const qs = window.location.hash.split('?')[1] || ''
+      const cloud = Number(new URLSearchParams(qs).get('ep')) || 0
+      // 本机最近播放优先；本机尚无记录时用历史页带入的云端集号
+      setResumeEp(local > 0 ? local : cloud)
+      setProgTick((t) => t + 1)
+    }
+    read()
+    window.addEventListener(HISTORY_EVENT, read)
+    window.addEventListener('pageshow', read)
+    return () => {
+      window.removeEventListener(HISTORY_EVENT, read)
+      window.removeEventListener('pageshow', read)
+    }
+  }, [id])
 
   useEffect(() => {
     if (!id) return
@@ -102,6 +149,10 @@ export function SeriesPage() {
     setRevHasMore(false)
     setGuess(null)
     setDTab('eps')
+    setReserveText('')
+    setReserveAt(undefined)
+    setRemoteItemId('')
+    setLocalRsv(Boolean(readLocalReserve()[id]))
     // 换剧时回到顶部，别沿用上一部剧的滚动位置
     scrollRef.current?.scrollTo({ top: 0 })
 
@@ -124,6 +175,33 @@ export function SeriesPage() {
           setRevHasMore(Boolean(c.has_more && c.cursor))
         }
         setLoading(false)
+
+        // 待上线剧：上游没有单剧预约统计接口，从「我的预约-待上线」里按 id 匹配期待人数。
+        const epItems = e.items ?? []
+        const isUpcoming =
+          /0\s*集/.test(d.right_text || '') ||
+          (epItems.length === 0 && !d.episode_count && !d.play_count)
+        if (isUpcoming) {
+          void (async () => {
+            let cursor = ''
+            for (let page = 0; page < 5 && alive; page++) {
+              const r = await accountApi.reserve(false, cursor).catch(() => null)
+              if (!r || !alive) return
+              const hit = (r.items || []).find(
+                (it) => it.series_id === id || it.item_id === id,
+              )
+              if (hit) {
+                setReserveText(hit.rec_text || '')
+                setReserveAt(hit.publish_at)
+                // 取消预约必须用预约条目 id；待上线条目通常与 series_id 相同，兜底用当前 id
+                setRemoteItemId(hit.item_id || hit.series_id || id)
+                return
+              }
+              if (!r.has_more || !r.cursor) break
+              cursor = r.cursor
+            }
+          })()
+        }
 
         // 「猜你喜欢」复用首页聚合接口，上游要 ~3s，且不在默认页签：
         // 首屏（标题/选集/相关/剧评）渲染后再异步拉，不挡 loading。
@@ -217,6 +295,15 @@ export function SeriesPage() {
   const curGroup = epGroups[epGroup] ?? epGroups[0]
   const shown = curGroup?.items ?? eps
 
+  /** 单集观看百分比（0 = 无有效进度），口径对齐旧版 EpProg：≥95% 视为看完 */
+  const epPct = (ep: Episode): number => {
+    const t = loadPosition(ep.id)
+    const d = loadDuration(ep.id)
+    if (!t || !d) return 0
+    const pct = (t / d) * 100
+    return pct <= 0.5 ? 0 : Math.min(100, pct)
+  }
+
   const play = (n = 1) => navigate(`/play/${id}/${n}`)
 
   const moreReviews = async () => {
@@ -256,11 +343,100 @@ export function SeriesPage() {
     }
   }
 
+  // 已预约 = 账号真实预约命中，或本机标记。真实预约走取消接口；本机标记只改 localStorage。
+  const reserved = Boolean(remoteItemId) || localRsv
+  const toggleReserve = async () => {
+    if (rsvBusy) return
+    if (remoteItemId) {
+      const itemId = remoteItemId
+      setRsvBusy(true)
+      // 乐观移除；失败把条目 id 还回来
+      setRemoteItemId('')
+      setLocalRsv(false)
+      try {
+        await accountApi.reserveCancel(itemId, id)
+      } catch {
+        setRemoteItemId(itemId)
+      } finally {
+        setRsvBusy(false)
+      }
+      return
+    }
+    setLocalRsv((v) => {
+      const next = !v
+      const map = readLocalReserve()
+      if (next) map[id] = Date.now()
+      else delete map[id]
+      try {
+        localStorage.setItem(LOCAL_RESERVE_KEY, JSON.stringify(map))
+      } catch {
+        /* 隐私模式等写不进去时，至少保留本次内存态 */
+      }
+      return next
+    })
+  }
+
   if (loading) {
     return (
       <div className={css.page}>
         <div className={css.scroll}>
-          <p className={css.state}>加载中…</p>
+          <button
+            className={css.back}
+            onClick={() => window.history.back()}
+            aria-label="返回"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+              <path
+                d="M15 5l-7 7 7 7"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+
+          {/* 首屏骨架：左海报 + 右信息，下方页签与选集格，尺寸对齐真实布局 */}
+          <section className={css.hero}>
+            <div className={`${css.poster} ${css.sk}`} />
+            <div className={css.info}>
+              <i className={`${css.sk} ${css.skTitle}`} />
+              <div className={css.skTags}>
+                {[52, 66, 58, 48].map((w) => (
+                  <i key={w} className={`${css.sk} ${css.skTag}`} style={{ width: w }} />
+                ))}
+              </div>
+              <i className={`${css.sk} ${css.skStats}`} />
+              <div className={css.skDesc}>
+                <i className={`${css.sk} ${css.skLine}`} />
+                <i className={`${css.sk} ${css.skLine}`} style={{ width: '97%' }} />
+                <i className={`${css.sk} ${css.skLine}`} style={{ width: '68%' }} />
+              </div>
+              <i className={`${css.sk} ${css.skCast}`} />
+              <div className={css.skActions}>
+                <i className={`${css.sk} ${css.skBtn}`} style={{ width: 158 }} />
+                <i className={`${css.sk} ${css.skBtn}`} style={{ width: 88 }} />
+              </div>
+            </div>
+          </section>
+
+          <div className={css.skTabs}>
+            <i className={`${css.sk} ${css.skTab}`} />
+            <i className={`${css.sk} ${css.skTab}`} style={{ width: 58 }} />
+            <i className={`${css.sk} ${css.skTab}`} style={{ width: 74 }} />
+          </div>
+
+          <section className={css.section}>
+            <div className={css.secHead}>
+              <i className={`${css.sk} ${css.skSecTitle}`} />
+              <i className={`${css.sk} ${css.skSecMeta}`} />
+            </div>
+            <div className={css.epGrid}>
+              {Array.from({ length: 30 }).map((_, i) => (
+                <i key={i} className={`${css.sk} ${css.skEp}`} />
+              ))}
+            </div>
+          </section>
         </div>
       </div>
     )
@@ -279,11 +455,60 @@ export function SeriesPage() {
     )
   }
 
+  // 点赞：剧详情不回填剧级 digg，取各集最高点赞（首集通常即官方标题旁的计数口径）。
+  const likeCount = eps.reduce((m, e) => Math.max(m, e.digg_count || 0), 0)
+  // 待上线：上游用「全0集」或无集数/无播放量表示，此时改展示预约与档期。
+  const upcoming =
+    /0\s*集/.test(detail.right_text || '') ||
+    (eps.length === 0 && !detail.episode_count && !detail.play_count)
+  const reserveNum = (() => {
+    const m = reserveText.match(/([\d.]+)\s*(万|亿|w|W)?/)
+    if (!m) return reserveText
+    const unit = m[2] === 'w' || m[2] === 'W' ? '万' : m[2] || ''
+    return `${m[1]}${unit}`
+  })()
+  const reserveDate = reserveAt
+    ? (() => {
+        const d = new Date(reserveAt * 1000)
+        return `${d.getMonth() + 1}月${d.getDate()}日`
+      })()
+    : ''
+  const statParts: string[] = []
+  if (!upcoming) {
+    if (detail.heat) statParts.push(`热度 ${views(detail.heat)}`)
+    if (detail.play_count) statParts.push(`播放 ${views(detail.play_count)}`)
+    if (detail.follow_count) statParts.push(`收藏量 ${views(detail.follow_count)}`)
+    if (likeCount) statParts.push(`点赞量 ${views(likeCount)}`)
+  }
+
+  // 待上线剧没有正片：隐藏「选集」页签；若当前停在选集（进详情的默认页签），
+  // 实际渲染落到「猜你喜欢」，避免出现空的选集区块。
+  const tabDefs = [
+    ['eps', '选集'],
+    ['reviews', '剧评'],
+    ['guess', '猜你喜欢'],
+  ] as const
+  const visibleTabs = tabDefs.filter(([k]) => !(upcoming && k === 'eps'))
+  const effTab: (typeof tabDefs)[number][0] =
+    upcoming && dTab === 'eps' ? 'guess' : dTab
+
   return (
     <div className={css.page}>
       <div className={css.scroll} ref={scrollRef}>
-        <button className={css.back} onClick={() => window.history.back()}>
-          ‹
+        <button
+          className={css.back}
+          onClick={() => window.history.back()}
+          aria-label="返回"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
 
         {/* 主体：左封面右信息 */}
@@ -304,11 +529,20 @@ export function SeriesPage() {
               {detail.right_text && <span className={css.tagSoft}>{detail.right_text}</span>}
             </div>
 
-            <p className={css.stats}>
-              {detail.heat ? `热度 ${views(detail.heat)}` : ''}
-              {detail.play_count ? ` · 播放 ${views(detail.play_count)}` : ''}
-              {detail.follow_count ? ` · 追剧 ${views(detail.follow_count)}` : ''}
-            </p>
+            {upcoming ? (
+              <p className={css.stats}>
+                {reserveNum ? (
+                  <>
+                    <span className={css.statsHot}>{reserveNum}</span> 人预约
+                  </>
+                ) : (
+                  <span className={css.statsHot}>即将上线</span>
+                )}
+                {reserveDate ? ` · 预计 ${reserveDate} 上线` : ''}
+              </p>
+            ) : (
+              <p className={css.stats}>{statParts.join(' · ')}</p>
+            )}
 
             <p className={css.desc}>{detail.description}</p>
 
@@ -320,9 +554,28 @@ export function SeriesPage() {
             ) : null}
 
             <div className={css.actions}>
-              <button className={css.playBtn} onClick={() => play(1)}>
-                ▶ 播放第 1 集
+              <button
+                className={css.playBtn}
+                onClick={() => play(resumeEp > 1 ? resumeEp : 1)}
+                disabled={upcoming}
+                aria-disabled={upcoming}
+              >
+                {upcoming
+                  ? '待上线 · 暂无剧集'
+                  : resumeEp > 1
+                    ? `▶ 继续播放 第 ${resumeEp} 集`
+                    : '▶ 播放第 1 集'}
               </button>
+              {upcoming && (
+                <button
+                  className={`${css.rsvBtn} ${reserved ? css.rsvOn : ''}`}
+                  onClick={() => void toggleReserve()}
+                  disabled={rsvBusy}
+                  aria-pressed={reserved}
+                >
+                  {rsvBusy ? '处理中…' : reserved ? '已预约' : '预约'}
+                </button>
+              )}
               <button
                 className={`${css.ghostBtn} ${collected ? css.ghostOn : ''}`}
                 onClick={() => void toggleCollect()}
@@ -334,18 +587,12 @@ export function SeriesPage() {
           </div>
         </section>
 
-        {/* 页签：选集 / 剧评 / 猜你喜欢，跟旧工程一样在简介下面切块 */}
+        {/* 页签：选集 / 剧评 / 猜你喜欢，跟旧工程一样在简介下面切块；待上线不显示选集 */}
         <div className={css.tabs}>
-          {(
-            [
-              ['eps', '选集'],
-              ['reviews', '剧评'],
-              ['guess', '猜你喜欢'],
-            ] as const
-          ).map(([k, label]) => (
+          {visibleTabs.map(([k, label]) => (
             <button
               key={k}
-              className={dTab === k ? `${css.tab} ${css.tabOn}` : css.tab}
+              className={effTab === k ? `${css.tab} ${css.tabOn}` : css.tab}
               onClick={() => setDTab(k)}
             >
               {label}
@@ -354,42 +601,17 @@ export function SeriesPage() {
           ))}
         </div>
 
-        {dTab === 'eps' && (
+        {effTab === 'eps' && (
           <>
-            {/* 演员：名字来自详情，头像尽量用上游 actor_ids 补 */}
-            {cast.length > 0 && (
-              <section className={css.section}>
-                <div className={css.secHead}>
-                  <h2 className={css.secTitle}>演员</h2>
-                  <span className={css.secMeta}>{detail.cast_label || '主演'}</span>
-                </div>
-                <div className={css.castRow}>
-                  {cast.map((c) => (
-                    // 认到人的就能点进演员主页；认不到的保持静态，不做假入口
-                    <button
-                      key={c.name}
-                      className={c.uid ? css.castItem : `${css.castItem} ${css.castItemOff}`}
-                      onClick={() => c.uid && navigate(`/actor/${c.uid}`)}
-                    >
-                      <div className={css.castAva}>
-                        {c.avatar ? (
-                          <img src={img(c.avatar)} alt="" />
-                        ) : (
-                          <span>{c.name.slice(0, 1)}</span>
-                        )}
-                      </div>
-                      <span className={css.castName}>{c.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
             {eps.length > 0 ? (
               <section className={css.section}>
                 <div className={css.secHead}>
                   <h2 className={css.secTitle}>选集</h2>
                   <span className={css.secMeta}>共 {eps.length} 集</span>
+                  <button className={css.dlEntry} onClick={() => setDlOpen(true)}>
+                    <Icon name="downloads" size={14} />
+                    下载
+                  </button>
                 </div>
                 {epGroups.length > 1 && (
                   <div className={css.epGroups}>
@@ -397,7 +619,6 @@ export function SeriesPage() {
                       <button
                         key={g.label}
                         className={gi === epGroup ? `${css.epGroup} ${css.epGroupOn}` : css.epGroup}
-                        onMouseEnter={() => setEpGroup(gi)}
                         onClick={() => setEpGroup(gi)}
                       >
                         {g.label}
@@ -406,14 +627,22 @@ export function SeriesPage() {
                   </div>
                 )}
                 <div className={css.epGrid}>
-                  {shown.map((ep) => (
-                    <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
-                      <span className={css.epNum}>{ep.number}</span>
-                      {ep.digg_count ? (
-                        <span className={css.epLikes}>♥ {views(ep.digg_count)}</span>
-                      ) : null}
-                    </button>
-                  ))}
+                  {shown.map((ep) => {
+                    const pct = epPct(ep)
+                    return (
+                      <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
+                        <span className={css.epNum}>{ep.number}</span>
+                        {pct > 0 && (
+                          <i
+                            className={
+                              pct >= 95 ? `${css.epProg} ${css.epProgDone}` : css.epProg
+                            }
+                            style={{ width: `${pct}%` }}
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
                 </div>
               </section>
             ) : (
@@ -442,8 +671,38 @@ export function SeriesPage() {
           </>
         )}
 
-        {dTab === 'reviews' && (
-          <section className={css.section}>
+        {effTab === 'reviews' && (
+          <>
+            {/* 演员：名字来自详情，头像尽量用上游 actor_ids 补；归到剧评页签 */}
+            {cast.length > 0 && (
+              <section className={css.section}>
+                <div className={css.secHead}>
+                  <h2 className={css.secTitle}>演员</h2>
+                  <span className={css.secMeta}>{detail.cast_label || '主演'}</span>
+                </div>
+                <div className={css.castRow}>
+                  {cast.map((c) => (
+                    // 认到人的就能点进演员主页；认不到的保持静态，不做假入口
+                    <button
+                      key={c.name}
+                      className={c.uid ? css.castItem : `${css.castItem} ${css.castItemOff}`}
+                      onClick={() => c.uid && navigate(`/actor/${c.uid}`)}
+                    >
+                      <div className={css.castAva}>
+                        {c.avatar ? (
+                          <img src={img(c.avatar)} alt="" />
+                        ) : (
+                          <span>{c.name.slice(0, 1)}</span>
+                        )}
+                      </div>
+                      <span className={css.castName}>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className={css.section}>
             {reviews.length === 0 ? (
               <p className={css.state}>还没有剧评</p>
             ) : (
@@ -491,10 +750,11 @@ export function SeriesPage() {
                 {revBusy ? '加载中…' : '查看更多剧评'}
               </button>
             )}
-          </section>
+            </section>
+          </>
         )}
 
-        {dTab === 'guess' && (
+        {effTab === 'guess' && (
           <section className={css.section}>
             {guess === null ? (
               <p className={css.state}>推荐加载中…</p>
@@ -517,6 +777,15 @@ export function SeriesPage() {
           </section>
         )}
       </div>
+
+      <DownloadSheet
+        open={dlOpen}
+        onClose={() => setDlOpen(false)}
+        seriesId={id}
+        title={detail?.title ?? ''}
+        episodes={eps}
+        initialIndex={resumeEp > 0 ? resumeEp - 1 : -1}
+      />
     </div>
   )
 }

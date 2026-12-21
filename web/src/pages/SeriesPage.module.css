@@ -11,19 +11,32 @@
   padding: 10px var(--content-pad-x) 32px var(--content-pad-l);
 }
 
+/* 默认融入画布（无底/无边/无阴影），悬停才浮起白底，避免灰底上一块亮白 */
+/* 内容流左上角返回：与播放器同一枚 chevron，透明热区，悬停淡灰圆底 */
 .back {
-  width: 30px;
-  height: 30px;
-  margin-bottom: 10px;
-  border-radius: 15px;
-  font-size: 18px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 0 10px -4px;
+  padding: 0;
+  border-radius: 8px;
   color: var(--text-2);
-  background: var(--bg-sunken);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 .back:hover {
   color: var(--text);
   background: var(--bg-hover);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.back:active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 /* ===== 页签：选集 / 剧评 / 猜你喜欢 ===== */
@@ -137,6 +150,12 @@
   color: var(--text-3);
 }
 
+.statsHot {
+  color: var(--accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 .desc {
   margin-top: 14px;
   max-width: 720px;
@@ -172,6 +191,12 @@
 .playBtn:hover {
   filter: brightness(1.06);
 }
+.playBtn:disabled {
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  cursor: not-allowed;
+  filter: none;
+}
 
 .ghostBtn {
   height: 38px;
@@ -195,6 +220,32 @@
   background: var(--accent-soft);
 }
 
+/* 待上线剧的预约按钮：未预约为红色实心主操作，已预约落浅红底 */
+.rsvBtn {
+  height: 38px;
+  padding: 0 24px;
+  border-radius: 19px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  transition: filter 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.rsvBtn:hover {
+  filter: brightness(1.06);
+}
+.rsvBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  filter: none;
+}
+.rsvOn,
+.rsvOn:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  filter: none;
+}
+
 /* ===== 分区标题 ===== */
 .section {
   margin-top: 34px;
@@ -212,6 +263,29 @@
 .secMeta {
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* 选集标题行右侧的下载入口：克制描边小胶囊，hover 才起底 */
+.dlEntry {
+  margin-left: auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.dlEntry:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+  border-color: var(--line-strong);
 }
 
 /* ===== 选集 ===== */
@@ -251,6 +325,8 @@
   gap: 10px;
 }
 .ep {
+  position: relative;
+  overflow: hidden;
   height: 38px;
   border-radius: 8px;
   display: flex;
@@ -269,9 +345,20 @@
 .epNum {
   font-weight: 600;
 }
-.epLikes {
-  font-size: 10.5px;
-  color: var(--text-3);
+
+/* 选集格底部「看到哪」细线：观看中为主题色，≥95% 视为看完变淡（对齐旧版 EpProg） */
+.epProg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 0 2px 0 0;
+  pointer-events: none;
+}
+
+.epProgDone {
+  opacity: 0.26;
 }
 
 .moreBtn {
@@ -453,4 +540,99 @@
   margin-top: 6px;
   font-size: 11px;
   color: var(--text-3);
+}
+
+/* ===== 首次加载骨架：尺寸对齐 hero / 页签 / 选集格 ===== */
+.sk {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-sunken) 25%,
+    var(--bg-hover) 37%,
+    var(--bg-sunken) 63%
+  );
+  background-size: 400% 100%;
+  animation: seriesSkShimmer 1.35s ease infinite;
+}
+@keyframes seriesSkShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}
+
+.skTitle {
+  height: 24px;
+  width: 42%;
+  max-width: 340px;
+  border-radius: 7px;
+}
+.skTags {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.skTag {
+  height: 24px;
+  border-radius: 6px;
+}
+.skStats {
+  height: 12px;
+  width: 210px;
+  margin-top: 14px;
+}
+.skDesc {
+  margin-top: 14px;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.skLine {
+  height: 12px;
+}
+.skCast {
+  height: 12px;
+  width: 190px;
+  margin-top: 12px;
+}
+.skActions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+.skBtn {
+  height: 38px;
+  border-radius: 19px;
+}
+.skTabs {
+  display: flex;
+  gap: 26px;
+  margin-top: 20px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+.skTab {
+  height: 15px;
+}
+.skSecTitle {
+  height: 16px;
+  width: 56px;
+  border-radius: 6px;
+}
+.skSecMeta {
+  height: 12px;
+  width: 44px;
+}
+.skEp {
+  height: 38px;
+  border-radius: 8px;
 }

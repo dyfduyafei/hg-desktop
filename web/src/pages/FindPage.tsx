@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
+import { PosterGridSkeleton } from '../components/PosterGridSkeleton'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type FilterRow, type ListItem } from '../api'
@@ -178,6 +179,8 @@ export function FindPage() {
           </div>
         )}
 
+        {loading && items.length === 0 && !error && <PosterGridSkeleton />}
+
         {items.length > 0 && (
           <div className={base.grid}>
             {items.map((it, i) => {
@@ -199,7 +202,7 @@ export function FindPage() {
           </div>
         )}
 
-        {loading && <p className={base.more}>加载中…</p>}
+        {loading && items.length > 0 && <p className={base.more}>加载中…</p>}
         {!loading && !error && items.length === 0 && <p className={base.more}>没有符合条件的剧</p>}
         {!loading && items.length > 0 && (
           <p className={base.more}>

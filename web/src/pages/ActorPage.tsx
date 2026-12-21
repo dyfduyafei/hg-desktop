@@ -4,6 +4,7 @@ import { EmojiText } from '../app/emoji'
 import { navigate } from '../app/router'
 import { PosterCard } from '../components/PosterCard'
 import css from './ActorPage.module.css'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 
 /** 数字简写：12345 → 1.2万 */
 function fmt(n?: number): string {
@@ -51,8 +52,11 @@ export function ActorPage() {
   const [reviews, setReviews] = useState<ActorReview[]>([])
   const [tab, setTab] = useState<'works' | 'reviews'>('works')
   const [revSort, setRevSort] = useState<'new' | 'hot'>('new')
+  /** 剧作排序：new=上游原序（最新/相关），hot=按热度降序 */
+  const [workSort, setWorkSort] = useState<'new' | 'hot'>('new')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [moreErr, setMoreErr] = useState('')
   const [err, setErr] = useState('')
 
   useEffect(() => {
@@ -66,6 +70,7 @@ export function ActorPage() {
     setCursor('')
     setHasMore(false)
     setTab('works')
+    setWorkSort('new')
     document.querySelector<HTMLElement>(`.${css.scroll}`)?.scrollTo({ top: 0 })
 
     void (async () => {
@@ -97,6 +102,7 @@ export function ActorPage() {
   const more = async () => {
     if (!cursor || busy) return
     setBusy(true)
+    setMoreErr('')
     try {
       const w = await api.actorWorks(uid, cursor)
       setWorks((prev) => {
@@ -106,7 +112,7 @@ export function ActorPage() {
       setCursor(w.cursor ?? '')
       setHasMore(Boolean(w.has_more))
     } catch {
-      /* 下次点击还能再试 */
+      setMoreErr('作品加载失败')
     } finally {
       setBusy(false)
     }
@@ -118,6 +124,14 @@ export function ActorPage() {
     else list.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0))
     return list
   }, [reviews, revSort])
+
+  // 剧作没有时间字段：「最新」保持上游原序，「最热」按热度（缺热度时退回播放量）
+  const sortedWorks = useMemo(() => {
+    if (workSort !== 'hot') return works
+    return [...works].sort(
+      (a, b) => (b.heat ?? b.plays ?? 0) - (a.heat ?? a.plays ?? 0),
+    )
+  }, [works, workSort])
 
   if (loading) {
     return (
@@ -147,8 +161,20 @@ export function ActorPage() {
   return (
     <div className={css.page}>
       <div className={css.scroll}>
-        <button className={css.back} onClick={() => window.history.back()}>
-          ‹
+        <button
+          className={css.back}
+          onClick={() => window.history.back()}
+          aria-label="返回"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
 
         <section className={css.hero}>
@@ -206,6 +232,22 @@ export function ActorPage() {
               </button>
             </div>
           )}
+          {tab === 'works' && works.length > 1 && (
+            <div className={css.seg}>
+              <button
+                className={workSort === 'new' ? `${css.segBtn} ${css.segOn}` : css.segBtn}
+                onClick={() => setWorkSort('new')}
+              >
+                最新
+              </button>
+              <button
+                className={workSort === 'hot' ? `${css.segBtn} ${css.segOn}` : css.segBtn}
+                onClick={() => setWorkSort('hot')}
+              >
+                最热
+              </button>
+            </div>
+          )}
         </div>
 
         {tab === 'works' &&
@@ -214,7 +256,7 @@ export function ActorPage() {
           ) : (
             <>
               <div className={css.grid}>
-                {works.map((w) => (
+                {sortedWorks.map((w) => (
                   <PosterCard
                     key={w.series_id || w.title}
                     title={w.title ?? ''}
@@ -226,11 +268,14 @@ export function ActorPage() {
                   />
                 ))}
               </div>
-              {hasMore && (
-                <button className={css.moreBtn} disabled={busy} onClick={() => void more()}>
-                  {busy ? '加载中…' : '加载更多'}
-                </button>
-              )}
+              <InfiniteLoader
+                count={works.length}
+                hasMore={hasMore}
+                loading={busy}
+                error={moreErr}
+                onLoad={() => void more()}
+                endText={null}
+              />
             </>
           ))}
 

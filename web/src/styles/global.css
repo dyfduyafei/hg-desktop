@@ -96,6 +96,42 @@ a {
   }
 }
 
+/* 统一的播放器缓冲 loading：细圆环 + 主题色旋转，替代 ArtPlayer 默认菊花 */
+.hg-player-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.hg-player-loading {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: var(--accent);
+  animation: hg-spin 0.72s linear infinite;
+}
+
+.hg-player-loading-text {
+  color: rgba(255, 255, 255, 0.78);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+@keyframes hg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ---------- 站内表情（字节系小图）：评论、剧评正文里跟文字同高 ---------- */
 .em {
   font-family: 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
@@ -111,77 +147,216 @@ a {
   object-fit: contain;
 }
 
-/* 启动查到新版本时的右下角轻提示（照旧工程），点「查看」进设置页 */
-.updToast {
+/* 全局应用更新弹窗：更新日志、下载进度、速度/剩余时间、安装重启状态 */
+.hgUpdMask {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 900;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px 10px 14px;
-  border-radius: 14px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-float);
-  animation: updToastIn 0.28s ease-out;
+  inset: 0;
+  z-index: 220;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
-@keyframes updToastIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.updToastDot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.updToastText {
+.hgUpdDlg {
+  width: 580px;
+  max-width: calc(100vw - 48px);
+  max-height: min(76vh, 720px);
   display: flex;
   flex-direction: column;
-  line-height: 1.35;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
 }
-.updToastText b {
+.hgUpdHead {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.hgUpdTitle {
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.hgUpdSub {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.hgUpdX {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--text-3);
+}
+.hgUpdX:hover {
+  color: var(--text);
+  background: var(--bg-sunken);
+}
+.hgUpdX svg {
+  width: 14px;
+  height: 14px;
+}
+.hgUpdBody {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 18px 22px;
+}
+.hgUpdNotes,
+.hgUpdLocal {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+.hgUpdNotes {
+  white-space: pre-wrap;
+}
+.hgUpdGroup + .hgUpdGroup {
+  margin-top: 14px;
+}
+.hgUpdGroup h4 {
+  margin: 0 0 6px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--text);
 }
-.updToastText span {
+.hgUpdGroup ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.hgUpdGroup li {
+  margin: 4px 0;
+}
+.hgUpdLoading {
+  min-height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.hgUpdSpinner {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: hgUpdSpin 0.75s linear infinite;
+}
+@keyframes hgUpdSpin {
+  to { transform: rotate(360deg); }
+}
+.hgUpdProgressWrap {
+  padding: 10px 0 6px;
+}
+.hgUpdBar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+}
+.hgUpdFill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.22s ease-out;
+}
+.hgUpdFillIndeterminate {
+  animation: hgUpdIndeterminate 1.15s ease-in-out infinite;
+}
+@keyframes hgUpdIndeterminate {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(360%); }
+}
+.hgUpdProgressMeta {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.hgUpdProgressMeta b {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+}
+.hgUpdEta {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.hgUpdErrorText {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-press);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+:root[data-theme='dark'] .hgUpdErrorText {
+  color: #ff8aa0;
+}
+.hgUpdErrorHint {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.hgUpdFoot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--line);
+}
+.hgUpdFootHint {
+  margin-right: auto;
   font-size: 11.5px;
   color: var(--text-3);
 }
-.updToastGo {
-  border-radius: 8px;
-  padding: 5px 11px;
-  font-size: 12px;
+.hgUpdBtn,
+.hgUpdPrimary {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #fff;
-  background: var(--accent);
+  white-space: nowrap;
 }
-.updToastGo:hover {
-  filter: brightness(1.06);
+.hgUpdBtn {
+  color: var(--text-2);
+  background: var(--bg-sunken);
 }
-.updToastX {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  color: var(--text-3);
-}
-.updToastX svg {
-  width: 13px;
-  height: 13px;
-}
-.updToastX:hover {
+.hgUpdBtn:hover {
+  background: var(--bg-hover);
   color: var(--text);
+}
+.hgUpdPrimary {
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: 0 5px 14px rgba(240, 50, 77, 0.22);
+}
+.hgUpdPrimary:hover {
+  background: var(--accent-press);
 }

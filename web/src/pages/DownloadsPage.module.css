@@ -1,0 +1,461 @@
+.wrap {
+  max-width: 880px;
+  padding: 14px var(--content-pad-x) 32px var(--content-pad-l);
+}
+
+.headRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.rootBtn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 14px;
+  margin-top: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.rootBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.errBox {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #e5484d 10%, transparent);
+  color: #e5484d;
+  font-size: 12.5px;
+}
+
+/* ===== 空态 ===== */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 72px 20px;
+}
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  margin-bottom: 16px;
+}
+.emptyTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.emptySub {
+  margin-top: 6px;
+  max-width: 380px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+.emptyBtn {
+  margin-top: 18px;
+  height: 34px;
+  padding: 0 22px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.emptyBtn:hover {
+  opacity: 0.88;
+}
+
+/* ===== 任务卡片 ===== */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.title {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  line-height: 1;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+.badgeRunning {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.badgeDone {
+  color: #2fae57;
+  background: color-mix(in srgb, #34c759 13%, transparent);
+}
+.badgeFailed {
+  color: #e5484d;
+  background: color-mix(in srgb, #e5484d 11%, transparent);
+}
+.badgeCanceled {
+  color: var(--text-3);
+  background: var(--bg-sunken);
+}
+
+.bar {
+  margin: 13px 0 9px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.barFail {
+  background: #e5484d;
+}
+.barCancel {
+  background: var(--text-3);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.metaLive {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.taskErr {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #e5484d;
+  word-break: break-all;
+}
+
+.dir {
+  margin-top: 7px;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.act {
+  height: 29px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.act:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.actWarn {
+  color: #e5484d;
+  border-color: color-mix(in srgb, #e5484d 35%, var(--line));
+}
+.actWarn:hover {
+  background: color-mix(in srgb, #e5484d 10%, transparent);
+  color: #e5484d;
+}
+
+/* ===== 分集明细 ===== */
+.items {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  max-height: 264px;
+  overflow-y: auto;
+}
+.itemRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 2px;
+  font-size: 12.5px;
+}
+.epName {
+  color: var(--text-2);
+  flex: 0 0 auto;
+}
+.epState {
+  min-width: 0;
+  text-align: right;
+  color: var(--text-3);
+  word-break: break-all;
+}
+.it_running .epState {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.it_done .epState {
+  color: var(--text-3);
+}
+.it_failed .epState {
+  color: #e5484d;
+}
+.it_canceled .epState,
+.it_pending .epState {
+  color: var(--text-3);
+}
+
+/* ===== 分集多选 / 合并 ===== */
+.epLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.check,
+.checkPlaceholder {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.check {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.checkOn {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.rowPick {
+  cursor: pointer;
+  border-radius: 8px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.rowPick:hover {
+  background: var(--bg-hover);
+}
+
+.pickBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.pickSpacer {
+  flex: 1;
+}
+
+.pickAll {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pickAll:hover {
+  color: var(--accent);
+}
+
+.pickCount {
+  color: var(--text-3);
+}
+
+.actPrimary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.actPrimary:hover {
+  color: #fff;
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+.actPrimary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.encHint {
+  margin: 10px 2px 2px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg-sunken);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ===== 合并任务面板 ===== */
+.mergePanel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px 18px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.mergeHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mergeTitle {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.mergeHint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.mergeList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.mergeRow + .mergeRow {
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.mergeTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.mergeName {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mergeMeta {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.mergeOk {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #2fae57;
+}
+
+.mergeWarn {
+  margin-top: 8px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #d9822b 12%, transparent);
+  color: #b25c00;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.barIndet > i {
+  animation: mergeSlide 1.1s ease-in-out infinite;
+}
+
+@keyframes mergeSlide {
+  0% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(360%);
+  }
+}

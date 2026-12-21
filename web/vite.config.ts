@@ -22,6 +22,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: CORE, changeOrigin: true },
       '/stream': { target: CORE, changeOrigin: true },
+      '/vstream': { target: CORE, changeOrigin: true },
     },
   },
   clearScreen: false,

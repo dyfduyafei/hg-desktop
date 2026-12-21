@@ -92,6 +92,18 @@
   transform: translateX(-50%);
 }
 
+/* Tab 标题后的数量 */
+.tabNum {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.tabOn .tabNum {
+  color: var(--text-2);
+}
+
 /* ---------- 内容滚动区 ---------- */
 .body {
   flex: 1;
@@ -128,6 +140,24 @@
   font-weight: 600;
 }
 
+/* 本集 / 本剧 按钮内的评论数 */
+.pillNum {
+  margin-left: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.pillNum::before {
+  content: '·';
+  margin-right: 5px;
+  opacity: 0.6;
+}
+.pillOn .pillNum {
+  color: inherit;
+  opacity: 0.72;
+}
+
 /* ---------- 集数网格：5 列 ---------- */
 .grid {
   display: grid;
@@ -136,6 +166,8 @@
 }
 
 .ep {
+  position: relative;
+  overflow: hidden;
   height: 42px;
   display: grid;
   place-items: center;
@@ -159,6 +191,25 @@
   border-color: var(--accent);
   color: #fff;
   font-weight: 700;
+}
+
+/* 选集格底部播放进度：默认主题色；看完变淡；选中实底态改用白色保证可见 */
+.epProg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.epProgDone {
+  opacity: 0.26;
+}
+.epOn .epProg {
+  background: rgba(255, 255, 255, 0.9);
+}
+.epOn .epProgDone {
+  opacity: 0.5;
 }
 
 /* ---------- 简介 / 占位 ---------- */
@@ -312,12 +363,6 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 14px;
-}
-
-.cmCount {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-3);
 }
 
 .cmList {

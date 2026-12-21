@@ -11,6 +11,18 @@ let pending: Promise<string> | null = null
 
 const DEV_CORE = ''
 
+type CoreDiagnostics = {
+  ready: boolean
+  url?: string | null
+  arch: string
+  exe: string
+  sidecar?: string | null
+  ffmpeg?: string | null
+  log_path?: string | null
+  log_tail: string
+  last_error?: string | null
+}
+
 async function invokeCore(): Promise<string | null> {
   const internals = (window as unknown as {
     __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> }
@@ -22,6 +34,49 @@ async function invokeCore(): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+async function invokeCoreDiagnostics(): Promise<CoreDiagnostics | null> {
+  const internals = (window as unknown as {
+    __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> }
+  }).__TAURI_INTERNALS__
+  if (!internals) return null
+
+  let timer = 0
+  const timeout = new Promise<null>((resolve) => {
+    timer = window.setTimeout(() => resolve(null), 5000)
+  })
+
+  try {
+    return await Promise.race([
+      internals.invoke('core_diagnostics') as Promise<CoreDiagnostics>,
+      timeout,
+    ])
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+function formatCoreDiagnostics(d: CoreDiagnostics): string {
+  return [
+    `arch=${d.arch}`,
+    `ready=${d.ready}`,
+    d.url ? `url=${d.url}` : '',
+    d.last_error ? `error=${d.last_error}` : '',
+    d.sidecar ? `sidecar=${d.sidecar}` : 'sidecar=<missing>',
+    d.ffmpeg ? `ffmpeg=${d.ffmpeg}` : 'ffmpeg=<missing>',
+    d.log_path ? `log=${d.log_path}` : '',
+    d.log_tail ? `\n${d.log_tail.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export async function coreDiagnosticsText(): Promise<string | null> {
+  const d = await invokeCoreDiagnostics()
+  return d ? formatCoreDiagnostics(d) : null
 }
 
 /** 内核起得比界面慢，这里带重试地等它（最多 ~15s） */
@@ -44,7 +99,9 @@ export function coreUrl(): Promise<string> {
         }
         await new Promise((r) => setTimeout(r, 250))
       }
-      throw new Error('内核还没就绪')
+      const diag = await invokeCoreDiagnostics()
+      const detail = diag ? formatCoreDiagnostics(diag) : ''
+      throw new Error(detail ? `内核还没就绪\n${detail}` : '内核还没就绪')
     })()
   }
   return pending
@@ -87,6 +144,16 @@ export async function streamUrl(
   const qs = new URLSearchParams({ quality })
   if (size) qs.set('v', String(size))
   return `${root}/stream/${encodeURIComponent(episodeId)}?${qs.toString()}`
+}
+
+/**
+ * 流式播放地址：内核边回源边解密并支持 Range，无需等待整集下载/重封装。
+ * 浏览器 <video> 直接挂这个 URL；失败时调用方应回退到 prepare + streamUrl 链路。
+ */
+export async function vstreamUrl(episodeId: string, quality: string): Promise<string> {
+  const root = await coreUrl()
+  const qs = new URLSearchParams({ quality })
+  return `${root}/vstream/${encodeURIComponent(episodeId)}?${qs.toString()}`
 }
 
 export type ListItem = {
@@ -187,9 +254,12 @@ export type SeriesDetail = {
   cover_url?: string
   episode_count?: number
   right_text?: string
+  status?: number
   heat?: number
   play_count?: number
   follow_count?: number
+  /** 剧级点赞（部分接口不回填，详情页通常用首集 digg_count 兜底） */
+  digg_count?: number
   cats?: string[]
   cast?: string[]
   cast_label?: string
@@ -205,6 +275,7 @@ export type Episode = {
   title?: string
   cover_url?: string
   digg_count?: number
+  comment_count?: number
 }
 
 /** 内核媒体准备状态：下载加密分片 → 解密重封装 → 本地可播放 MP4 */
@@ -302,9 +373,11 @@ export type ActorReview = {
 }
 
 export const api = {
-  /** 刷剧：首页推荐流 */
-  discover: (cursor = '') =>
-    get<Paged<ListItem>>(`/api/discover?cursor=${encodeURIComponent(cursor)}`),
+  /** 刷剧：首页推荐流；channel 可选「真人剧」「漫剧」等书城频道，空为推荐 */
+  discover: (cursor = '', channel = '') =>
+    get<Paged<ListItem>>(
+      `/api/discover?cursor=${encodeURIComponent(cursor)}&channel=${encodeURIComponent(channel)}`,
+    ),
   /** 排行榜：content 空取默认内容榜 */
   rank: (content = '', board = '', cursor = '', period = '') =>
     get<RankResult>(
@@ -434,12 +507,16 @@ export type MineProfile = {
 /** 我的页三类列表（历史 / 收藏 / 预约）字段是一致的 */
 export type MineItem = {
   series_id?: string
+  /** 部分接口用 item_id 承载剧集 id */
+  item_id?: string
   title: string
   cover?: string
   sub?: string
   /** 历史/收藏：看到第几集（1 起，0 表示还没看过），以及总集数 */
   episode?: number
   episode_cnt?: number
+  /** 历史：当前看到那集的播放 id，用于匹配本机秒进度 */
+  episode_id?: string
   /** 历史：最近一次观看时间（unix 秒）与这一集的播放位置（毫秒） */
   watched_at?: number
   position_ms?: number
@@ -518,6 +595,13 @@ export const accountApi = {
     get<MineList>(
       `/api/mine/reserve?online=${online ? 1 : 0}&cursor=${encodeURIComponent(cursor)}`,
     ),
+  /** 取消预约：内核先撤本地快照并进同步队列，登录态再推官方；item 是预约条目 id */
+  reserveCancel: (item: string, seriesId?: string) =>
+    send<{ ok?: boolean; pushed?: boolean; error?: string }>(
+      '/api/sync/reserve/cancel',
+      'POST',
+      { item, series_id: seriesId ?? '' },
+    ),
   /** 同步快照（切到我的页/看同步状态用） */
   syncState: () => get<SyncState>('/api/sync/state'),
   /** 立即拉一次云端：收藏、预约、历史、点赞 */
@@ -531,4 +615,134 @@ export const accountApi = {
     get<MineList>(`/api/mine/like?count=${count}&cursor=${encodeURIComponent(cursor)}`),
   follow: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/shelf?count=${count}&cursor=${encodeURIComponent(cursor)}`),
+}
+
+// ---- 下载（内核 /api/dl/*，串行解析 + 边下边解密 + poster/NFO） ----
+
+export type DlItemStatus = 'pending' | 'running' | 'done' | 'failed' | 'canceled'
+export type DlTaskStatus = 'running' | 'done' | 'failed' | 'canceled'
+
+export type DlItem = {
+  index: number
+  number: number
+  episode_id: string
+  status: DlItemStatus
+  /** 0~1，当前集下载/解密进度 */
+  progress: number
+  file?: string
+  size?: number
+  duration_ms?: number
+  width?: number
+  height?: number
+  retries?: number
+  error?: string
+}
+
+export type DlTask = {
+  id: string
+  series_id: string
+  title: string
+  dir: string
+  quality: string
+  decrypt: boolean
+  cover: boolean
+  info: boolean
+  merge_after?: boolean
+  trash_sources?: boolean
+  merge_job_id?: string
+  merge_error?: string
+  status: DlTaskStatus
+  done: number
+  total: number
+  bytes: number
+  error?: string
+  items: DlItem[]
+  created_at: number
+  ended_at?: number
+}
+
+export type DlStartOptions = {
+  quality?: string
+  decrypt: boolean
+  cover: boolean
+  info: boolean
+  dir: string
+  mergeAfter?: boolean
+  trashSources?: boolean
+}
+
+export const dlApi = {
+  start: (seriesId: string, indices: number[], o: DlStartOptions) =>
+    send<DlTask>('/api/dl/start', 'POST', {
+      series_id: seriesId,
+      indices,
+      quality: o.quality ?? '',
+      decrypt: o.decrypt,
+      cover: o.cover,
+      info: o.info,
+      dir: o.dir,
+      merge_after: o.mergeAfter ?? false,
+      trash_sources: o.trashSources ?? true,
+    }),
+  tasks: () => get<{ items: DlTask[] }>('/api/dl/tasks'),
+  cancel: (id: string) => send<DlTask>('/api/dl/cancel', 'POST', { id }),
+  remove: (id: string) =>
+    send<{ ok: boolean }>(`/api/dl/task/${encodeURIComponent(id)}`, 'DELETE'),
+  reveal: (payload: { id?: string; dir?: string }) =>
+    send<{ ok: boolean }>('/api/dl/reveal', 'POST', payload),
+  /** 弹系统「选择文件夹」面板；用户取消时 path 为空 */
+  pickDir: (current = '') =>
+    send<{ path: string; abs?: string }>('/api/pickdir', 'POST', { current }),
+}
+
+// ---- 本地播放/封面缓存（内核 /api/cache/*） ----
+
+export type CacheInfo = {
+  video_bytes: number
+  video_files: number
+  cover_bytes: number
+  cover_files: number
+  video_limit: number
+  cover_limit: number
+  dir?: string
+}
+
+export type CacheClearResult = CacheInfo & {
+  freed_video: number
+  freed_cover: number
+}
+
+export const cacheApi = {
+  info: () => get<CacheInfo>('/api/cache/info'),
+  config: (payload: { video_bytes?: number; cover_bytes?: number }) =>
+    send<CacheInfo>('/api/cache/config', 'POST', payload),
+  clear: (what: 'video' | 'cover' | 'all' = 'all') =>
+    send<CacheClearResult>('/api/cache/clear', 'POST', { what }),
+}
+
+// ---- 下载后合并（内核 /api/merge/*，ffmpeg concat 无损拼接 + 校验 + 移废纸篓） ----
+
+export type MergeJobStatus = 'running' | 'done' | 'failed' | 'canceled'
+
+export type MergeJob = {
+  id: string
+  dir: string
+  output: string
+  files: string[]
+  status: MergeJobStatus
+  /** 0~1；无法探测总时长时结束前停在不确定进度 */
+  progress: number
+  error?: string
+  warning?: string
+  trashed?: string[]
+  duration_ms?: number
+  created_at: number
+  ended_at?: number
+}
+
+export const mergeApi = {
+  start: (p: { dir: string; files: string[]; output?: string; trash: boolean }) =>
+    send<{ item: MergeJob }>('/api/merge/start', 'POST', p),
+  jobs: () => get<{ items: MergeJob[] }>('/api/merge/jobs'),
+  cancel: (id: string) => send<{ ok: boolean }>('/api/merge/cancel', 'POST', { id }),
 }

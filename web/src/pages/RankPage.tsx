@@ -164,6 +164,8 @@ export function RankPage() {
   const pickPeriod = (id: string) => {
     setHistOpen(false)
     if (id === period) return
+    // 立即切换档期胶囊，不等接口返回
+    setPeriod(id)
     setItems([])
     void load(content, board, 'reset', '', id)
   }
@@ -185,14 +187,24 @@ export function RankPage() {
               className={c.id === content ? `${css.cTab} ${css.cTabOn}` : css.cTab}
               onClick={() => {
                 if (c.id === content) return
-                setItems([])
+                const defaultBoard = c.boards?.[0]?.id || ''
+                // 立即切换分类胶囊与左侧默认榜，不等接口返回
+                setContent(c.id)
+                setBoard(defaultBoard)
                 setPeriod('')
-                void load(c.id, c.boards?.[0]?.id || '', 'reset', '')
+                setItems([])
+                void load(c.id, defaultBoard, 'reset', '')
               }}
             >
               {c.name}
             </button>
           ))}
+          {contents.length === 0 &&
+            loading &&
+            !error &&
+            [56, 64, 52, 70, 58].map((w, i) => (
+              <i key={`sk-c-${i}`} className={`${css.sk} ${css.skCTab}`} style={{ width: w }} />
+            ))}
         </div>
       </div>
 
@@ -204,14 +216,22 @@ export function RankPage() {
               className={b.id === board ? `${css.board} ${css.boardOn}` : css.board}
               onClick={() => {
                 if (b.id === board) return
-                setItems([])
+                // 立即切换左侧榜单胶囊，不等接口返回
+                setBoard(b.id)
                 setPeriod('')
+                setItems([])
                 void load(content, b.id, 'reset', '')
               }}
             >
               {b.name}
             </button>
           ))}
+          {boards.length === 0 &&
+            loading &&
+            !error &&
+            [72, 62, 78, 58, 70, 64, 54].map((w, i) => (
+              <i key={`sk-b-${i}`} className={`${css.sk} ${css.skBoard}`} style={{ width: w }} />
+            ))}
         </aside>
 
         <div className={`${css.main} scroll-area`} ref={scrollRef} onScroll={onScroll}>
@@ -380,9 +400,28 @@ export function RankPage() {
                 </button>
               )
             })}
+
+            {loading &&
+              items.length === 0 &&
+              !error &&
+              Array.from({ length: 8 }).map((_, i) => (
+                <div className={css.skRow} key={`sk-r-${i}`} aria-hidden>
+                  <i className={`${css.sk} ${css.skPoster}`} />
+                  <div className={css.skInfo}>
+                    <i className={`${css.sk} ${css.skTitle}`} />
+                    <i className={`${css.sk} ${css.skMeta}`} />
+                    <i className={`${css.sk} ${css.skHot}`} />
+                    <span className={css.skChips}>
+                      <i className={`${css.sk} ${css.skChip}`} />
+                      <i className={`${css.sk} ${css.skChip}`} style={{ width: 64 }} />
+                      <i className={`${css.sk} ${css.skChip}`} style={{ width: 46 }} />
+                    </span>
+                  </div>
+                </div>
+              ))}
           </div>
 
-          {loading && <p className={base.more}>加载中…</p>}
+          {loading && items.length > 0 && <p className={base.more}>加载中…</p>}
           {!loading && items.length === 0 && !error && <p className={base.more}>这个榜还没有内容</p>}
           {!loading && items.length > 0 && (
             <p className={base.more}>

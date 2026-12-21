@@ -86,6 +86,43 @@
   background: var(--bg-hover);
   color: var(--text);
 }
+.iconBtnActive,
+.iconBtnActive:hover {
+  color: var(--accent);
+}
+
+.updatePill {
+  flex: 0 0 auto;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  margin-right: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 28%, transparent);
+  transition: filter 0.15s, transform 0.15s;
+}
+.updatePill:hover {
+  color: #fff;
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+.updatePill:active {
+  transform: scale(0.97);
+}
+.updateDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
 
 .login {
   flex: 0 0 auto;
@@ -107,10 +144,15 @@
   background: var(--bg-hover);
 }
 
-/* 已登录：胶囊内换成小头像 */
+/* 有头像时：头像贴左，左内边距为 0（右侧昵称留白仍走 .login） */
+.loginAvatarPill {
+  padding-left: 2px;
+}
+
+/* 已登录：胶囊内头像 */
 .loginAvatar {
-  width: 18px;
-  height: 18px;
+  width: 25px;
+  height: 25px;
   border-radius: 50%;
   object-fit: cover;
   flex: 0 0 auto;

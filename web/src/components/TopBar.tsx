@@ -5,6 +5,9 @@ import { isLoggedIn, useAccount } from '../app/accountStore'
 import { img } from '../api'
 import { Icon } from './Icon'
 import { GlobalSearch } from './GlobalSearch'
+import { desktopRuntime, setMainAlwaysOnTop, useMainAlwaysOnTop } from '../app/windowMode'
+import { toggleMoyu, useMoyu } from '../app/moyu'
+import { showUpdateDialog, useUpdateDialog } from '../app/updateDialogStore'
 import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
 
@@ -23,9 +26,11 @@ function tauriInvoke(cmd: string, args?: unknown) {
   internals.invoke(cmd, args).catch(() => {})
 }
 
-/** 标题栏里可拖动的空白处：按钮 / 输入框 / 链接自己处理点击，不参与拖窗 */
+/** 标题栏里可拖动/可双击缩放的空白处：控件自己处理交互，不参与拖窗与双击缩放 */
 function isInteractive(target: EventTarget | null) {
-  return !!(target as HTMLElement | null)?.closest?.('button, input, a, [role="button"]')
+  return !!(target as HTMLElement | null)?.closest?.(
+    'button, input, textarea, select, a, [role="button"], [role="option"], [role="listbox"], [contenteditable="true"]',
+  )
 }
 
 export function TopBar() {
@@ -33,9 +38,18 @@ export function TopBar() {
   const route = useRoute()
   const showSearch = route.group !== 'settings'
   const { theme, toggle } = useTheme()
+  const mainTop = useMainAlwaysOnTop()
+  const moyu = useMoyu()
   const loggedIn = useAccount(isLoggedIn)
   const profile = useAccount((s) => s.profile)
   const openLogin = useAccount((s) => s.openLogin)
+  const updateDlg = useUpdateDialog()
+  const showUpdateBadge =
+    updateDlg.promptMode === 'badge' &&
+    !updateDlg.open &&
+    updateDlg.status === 'available' &&
+    Boolean(updateDlg.info?.available) &&
+    !['downloading', 'installing', 'restarting'].includes(updateDlg.status)
 
   return (
     <header
@@ -68,6 +82,11 @@ export function TopBar() {
         dragRef.current = null
         tauriInvoke('drag_end')
       }}
+      onDoubleClick={(e) => {
+        // 对齐 macOS：双击标题栏空白处缩放/最小化；点在按钮、搜索框等控件上不触发。
+        if (isInteractive(e.target)) return
+        tauriInvoke('titlebar_double_click')
+      }}
     >
       <div className={css.brand}>
         <img className={css.logo} src={appIcon} alt="" draggable={false} />
@@ -78,6 +97,18 @@ export function TopBar() {
       <div className={css.searchSlot}>{showSearch ? <GlobalSearch /> : null}</div>
 
       <div className={css.actions}>
+        {showUpdateBadge ? (
+          <button
+            type="button"
+            className={css.updatePill}
+            onClick={showUpdateDialog}
+            title={`发现新版本 v${updateDlg.info?.version ?? ''}`}
+          >
+            <span className={css.updateDot} aria-hidden />
+            新版本{updateDlg.info?.version ? ` v${updateDlg.info.version}` : ''}
+          </button>
+        ) : null}
+
         <button type="button" className={css.iconBtn} onClick={() => navigate('/downloads')}>
           <Icon name="downloads" size={19} />
         </button>
@@ -95,9 +126,78 @@ export function TopBar() {
           )}
         </button>
 
+        <button type="button" className={css.iconBtn} onClick={() => navigate('/settings')}>
+          <Icon name="settings" size={19} />
+        </button>
+
+        {desktopRuntime && (
+          <button
+            type="button"
+            className={`${css.iconBtn} ${mainTop ? css.iconBtnActive : ''}`}
+            aria-pressed={mainTop}
+            aria-label={mainTop ? '取消窗口置顶' : '窗口置顶'}
+            onClick={() => setMainAlwaysOnTop(!mainTop)}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 17v5" />
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+            </svg>
+          </button>
+        )}
+
+        {desktopRuntime && (
+          <button
+            type="button"
+            className={`${css.iconBtn} ${moyu ? css.iconBtnActive : ''}`}
+            aria-pressed={moyu}
+            aria-label={moyu ? '退出摸鱼模式' : '摸鱼模式'}
+            onClick={() => toggleMoyu()}
+          >
+            {moyu ? (
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M2.9 12S6.5 6.7 12 6.7 21.1 12 21.1 12 17.5 17.3 12 17.3 2.9 12 2.9 12Z" />
+                <circle cx="12" cy="12" r="2.6" />
+                <path d="M4.4 4.4 19.6 19.6" />
+              </svg>
+            ) : (
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M2.9 12S6.5 6.7 12 6.7 21.1 12 21.1 12 17.5 17.3 12 17.3 2.9 12 2.9 12Z" />
+                <circle cx="12" cy="12" r="2.6" />
+              </svg>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
-          className={css.login}
+          className={`${css.login} ${loggedIn && profile?.avatar ? css.loginAvatarPill : ''}`}
           onClick={() => (loggedIn ? navigate('/mine/history') : openLogin())}
         >
           {loggedIn && profile?.avatar ? (
@@ -106,10 +206,6 @@ export function TopBar() {
             <Icon name="user" size={15} />
           )}
           <span>{loggedIn ? profile?.nickname || '我的' : '登录'}</span>
-        </button>
-
-        <button type="button" className={css.iconBtn} onClick={() => navigate('/settings')}>
-          <Icon name="settings" size={19} />
         </button>
       </div>
     </header>

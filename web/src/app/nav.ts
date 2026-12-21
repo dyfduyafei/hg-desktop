@@ -33,6 +33,19 @@ export const MINE_NAV: NavItem = {
   icon: 'user',
 }
 
+/**
+ * 侧栏默认排列：历史 / 下载在前，其后为内容频道。
+ * 用户在设置里的排序与启停以这份顺序为基准做合并。
+ */
+export const DEFAULT_NAV_ORDER: string[] = [
+  '/mine/history',
+  '/downloads',
+  '/discover',
+  '/find',
+  '/rank',
+  '/new',
+]
+
 export const SETTINGS_NAV: NavItem = {
   match: '/settings',
   to: '/settings',

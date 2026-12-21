@@ -65,6 +65,46 @@ export function saveDuration(episodeId: string, seconds: number) {
   writeMap(DUR_KEY, all)
 }
 
+/* ---------- 按剧记录最近看到第几集（跨清晰度/episode_id 变化也能定位集号） ---------- */
+
+const LAST_EP_KEY = 'hg.play.lastEp'
+
+interface LastEpEntry {
+  n: number
+  at: number
+}
+
+function readLastEpMap(): Record<string, LastEpEntry> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_EP_KEY) || '{}')
+    return raw && typeof raw === 'object' ? (raw as Record<string, LastEpEntry>) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** 最近播放的集号（1 基）；没有记录返回 0 */
+export function loadLastEpisode(seriesId: string): number {
+  if (!seriesId) return 0
+  const n = readLastEpMap()[seriesId]?.n
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
+export function saveLastEpisode(seriesId: string, episodeNumber: number) {
+  if (!seriesId || !Number.isFinite(episodeNumber) || episodeNumber <= 0) return
+  const all = readLastEpMap()
+  all[seriesId] = { n: Math.floor(episodeNumber), at: Date.now() }
+  const keys = Object.keys(all)
+  if (keys.length > MAX_ENTRIES) {
+    for (const k of keys.slice(0, keys.length - MAX_ENTRIES)) delete all[k]
+  }
+  try {
+    localStorage.setItem(LAST_EP_KEY, JSON.stringify(all))
+  } catch {
+    /* ignore */
+  }
+}
+
 export function loadQuality(): Quality {
   const q = localStorage.getItem(QUALITY_KEY)
   return q === '360p' || q === '480p' || q === '540p' || q === '720p' || q === '1080p'
@@ -194,6 +234,19 @@ export function loadDrawerOpen(): boolean {
 }
 export function saveDrawerOpen(on: boolean) {
   localStorage.setItem('hg.play.drawer', on ? '1' : '0')
+}
+
+/** 默认静音起播：默认关；开启后每个新播放器实例以静音创建（也更易满足自动播放策略） */
+const MUTED_DEFAULT_KEY = 'hg.play.mutedDefault'
+export function loadMutedDefault(): boolean {
+  return localStorage.getItem(MUTED_DEFAULT_KEY) === '1'
+}
+export function saveMutedDefault(on: boolean) {
+  try {
+    localStorage.setItem(MUTED_DEFAULT_KEY, on ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
 }
 
 /** 开发选项：显示布局参考线；默认关 */

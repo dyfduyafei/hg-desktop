@@ -63,7 +63,8 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  background: var(--bg);
+  /* 与全站画布同色：吸顶时仍能遮挡滚动内容，但不再是一块突兀的白头 */
+  background: var(--canvas-bg);
   padding: 14px var(--content-pad-x) 0 var(--content-pad-l);
 }
 .profile {
@@ -186,6 +187,14 @@
   color: var(--text);
   font-weight: 700;
 }
+/* 页签后面的数量：浅灰小字，选中与否都不抢主文字（与演员页一致） */
+.tabNum {
+  margin-left: 5px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-3);
+}
 .tabOn::after {
   content: '';
   position: absolute;
@@ -305,6 +314,174 @@
   transform: translateX(17px);
 }
 
+/* 设置行右侧的小操作按钮（如下载目录「更改」） */
+.dirBtn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.dirBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.dirBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cacheSelect {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 28px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.cacheSelect:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.cacheSelect:focus-visible {
+  border-color: var(--line-strong);
+}
+.cacheSelect:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.switchDisabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ===== 导航栏排序 / 启停 ===== */
+.groupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 4px 8px;
+}
+.groupHead .groupTitle {
+  margin: 0;
+}
+.navReset {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.navReset:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+  color: var(--text-2);
+}
+.navReset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.navHint {
+  margin: 8px 4px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.navRow {
+  user-select: none;
+  transition: opacity 0.15s, background 0.15s;
+}
+.navName {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  opacity: 0.55;
+  cursor: grab;
+}
+.navRow:hover .grip {
+  opacity: 1;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.navIco {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  color: var(--text-2);
+}
+.navLabel {
+  font-size: 14px;
+  color: var(--text);
+}
+.navCtrls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.ordBtns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ordBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.ordBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.ordBtn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+.navOff .navLabel,
+.navOff .navIco {
+  opacity: 0.45;
+}
+.navDragging {
+  opacity: 0.4;
+}
+.navDrop {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
 /* ===== 目录页的加载 / 空态 / 错误 ===== */
 .state {
   display: flex;
@@ -334,6 +511,33 @@
   text-align: center;
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* 首次加载：在内容区居中提示，避免大片空白顶部孤悬一行小字 */
+.loadingState {
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.loadingSpin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--text-3);
+  animation: hgLoadingSpin 0.7s linear infinite;
+}
+
+@keyframes hgLoadingSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ===== 我的页：真实账号区 ===== */
@@ -437,6 +641,10 @@
 }
 .updLogLink:hover {
   color: var(--text);
+}
+.updLogLink:disabled {
+  opacity: 0.55;
+  pointer-events: none;
 }
 .updLogLink svg {
   width: 13px;
@@ -563,4 +771,14 @@
   line-height: 1.7;
   color: var(--text-2);
   white-space: pre-wrap;
+}
+.logGroup + .logGroup {
+  margin-top: 10px;
+}
+.logGroupT {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.86;
 }

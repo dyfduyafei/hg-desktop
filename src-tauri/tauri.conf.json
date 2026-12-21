@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "HG Desktop",
-  "version": "0.1.7",
-  "identifier": "com.local.hongguomac",
+  "version": "1.0.0",
+  "identifier": "com.local.hgdesktop",
   "build": {
     "frontendDist": "../web/dist",
     "beforeBuildCommand": "npm --prefix web run build",
@@ -57,7 +57,7 @@
       "endpoints": [
         "https://github.com/dyfduyafei/hg-desktop/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJCOTJBNjJFMTMwRDE1RjIKUldUeUZRMFRMcWFTS3g0Y3dtU1huZXhvOE5mSExSN3NPRzB1U0w0c2xieE11emRRbGdjSThvSzgK"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGMzhCMkQ0QTc4QTBENjUKUldSbERZcW4xTEk0LzA5c1hVMjNLMFhoWGVpRWNMSjJhYnYzeDVrcmdhUFVkTEExZ2grUW9NWEoK"
     }
   }
 }

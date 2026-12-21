@@ -9,6 +9,9 @@
 const AUTO_CHECK_KEY = 'hg.update.autoCheck'
 const LAST_KEY = 'hg.update.last'
 const NOTIFIED_KEY = 'hg.update.notified'
+const PROMPT_MODE_KEY = 'hg.update.promptMode'
+
+export type UpdatePromptMode = 'dialog' | 'badge'
 
 export type UpdateInfo = {
   available: boolean
@@ -25,6 +28,16 @@ export type UpdateRecord = {
   error?: string
 }
 
+export type UpdatePhase = 'downloading' | 'installing' | 'restarting'
+
+export type UpdateProgress = {
+  done: number
+  total: number
+  percent: number
+  installed: boolean
+  phase: UpdatePhase
+}
+
 type Internals = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown> }
 
 const internals = () =>
@@ -39,6 +52,13 @@ export const BUILD_VERSION: string =
 /** 启动时自动查一次（默认开，只查不装） */
 export const autoCheckOn = () => localStorage.getItem(AUTO_CHECK_KEY) !== '0'
 export const setAutoCheck = (v: boolean) => localStorage.setItem(AUTO_CHECK_KEY, v ? '1' : '0')
+
+/** 发现新版本后的提醒方式：自动弹窗，或只在标题栏显示入口。 */
+export const getUpdatePromptMode = (): UpdatePromptMode =>
+  localStorage.getItem(PROMPT_MODE_KEY) === 'badge' ? 'badge' : 'dialog'
+
+export const setUpdatePromptMode = (mode: UpdatePromptMode) =>
+  localStorage.setItem(PROMPT_MODE_KEY, mode)
 
 export function readLastCheck(): UpdateRecord | null {
   try {
@@ -57,7 +77,7 @@ function writeLastCheck(rec: UpdateRecord) {
   }
 }
 
-/** 同一个新版本只弹一次提示 */
+/** 同一个新版本只自动弹一次；手动检查不受这个标记限制 */
 export function shouldNotify(version?: string | null) {
   if (!version) return false
   if (localStorage.getItem(NOTIFIED_KEY) === version) return false
@@ -86,7 +106,44 @@ export async function checkUpdate(): Promise<UpdateInfo> {
   }
 }
 
-export type UpdateProgress = { done: number; total: number; percent: number; installed: boolean }
+function normalizeProgress(raw: unknown): UpdateProgress {
+  // 兼容早期 Rust 返回的 (done, total, installed) 三元组。
+  if (Array.isArray(raw)) {
+    const [done = 0, total = 0, installed = false] = raw as [number, number, boolean]
+    const phase: UpdatePhase = installed ? 'restarting' : 'downloading'
+    return {
+      done,
+      total,
+      installed,
+      phase,
+      percent: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0,
+    }
+  }
+
+  const p = (raw ?? {}) as Partial<UpdateProgress>
+  const done = Number(p.done ?? 0) || 0
+  const total = Number(p.total ?? 0) || 0
+  const installed = Boolean(p.installed)
+  const phase =
+    p.phase === 'installing' || p.phase === 'restarting'
+      ? p.phase
+      : installed
+        ? 'restarting'
+        : 'downloading'
+
+  return {
+    done,
+    total,
+    installed,
+    phase,
+    percent:
+      total > 0
+        ? Math.min(100, Math.round((done / total) * 100))
+        : phase === 'installing' || phase === 'restarting'
+          ? 100
+          : 0,
+  }
+}
 
 /** 下载安装：进度靠轮询 update_progress，装完客户端会自己重启 */
 export async function installUpdate(onProgress?: (p: UpdateProgress) => void): Promise<void> {
@@ -97,18 +154,13 @@ export async function installUpdate(onProgress?: (p: UpdateProgress) => void): P
   if (onProgress) {
     const poll = async () => {
       try {
-        const [done, total, installed] = (await api.invoke('update_progress')) as [
-          number,
-          number,
-          boolean,
-        ]
-        const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0
-        onProgress({ done, total, percent, installed })
+        const raw = await api.invoke('update_progress')
+        onProgress(normalizeProgress(raw))
       } catch {
-        /* 客户端正要重启时会调用失败，忽略 */
+        /* 客户端正要重启时 IPC 会失败，忽略 */
       }
     }
-    timer = window.setInterval(poll, 500)
+    timer = window.setInterval(poll, 250)
     void poll()
   }
 
@@ -128,7 +180,7 @@ export function formatAgo(ts: number): string {
   return `${Math.round(sec / 86400)} 天前`
 }
 
-/** 启动时的静默检查：只记录结果，不自动装（自动安装默认关） */
+/** 启动时的静默检查：只返回结果，是否弹窗由 UI 状态层决定 */
 export async function silentCheck(): Promise<UpdateInfo | null> {
   if (!isDesktop() || !autoCheckOn()) return null
   try {

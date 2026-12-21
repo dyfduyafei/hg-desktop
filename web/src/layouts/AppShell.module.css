@@ -6,7 +6,8 @@
   flex-direction: column;
   height: 100vh;
   width: 100vw;
-  background: var(--bg);
+  /* 全站画布灰：顶栏/导航/各页都落在这层底色上，内容卡片再浮于其上 */
+  background: var(--canvas-bg);
   overflow: hidden;
 }
 
@@ -47,16 +48,20 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: var(--bg);
+  background: var(--canvas-bg);
   overflow: hidden;
 }
 
-/* 播放态：浅灰工作区底，衬托白色信息面板与黑色播放卡；隐藏正文参考线 */
-.bodyPlay {
-  background: var(--bg-sunken);
-}
+/* 播放态与全站同为画布灰；保留类名便于播放页单独的布局钩子 */
+.shellPlay,
+.bodyPlay,
 .bodyPlay .viewport {
-  background: var(--bg-sunken);
+  background: var(--canvas-bg);
+}
+
+/* 画布模式下播放卡右缘距窗 12，右参考线对齐到 12（左线仍是悬浮导航右缘 80） */
+:global(html[data-hg-guides='1']) .bodyPlay::after {
+  right: var(--canvas-pad);
 }
 
 /* 开发选项：打开「显示参考线」后，所有页面都画出左右竖线（红色） */
@@ -65,4 +70,171 @@
   display: block;
   background: rgba(240, 50, 77, 0.72);
   z-index: 60;
+}
+
+/* ========== C：常驻播放层（全屏 / 应用内 mini） ========== */
+
+/* 全屏播放包裹层：铺满 viewport，作为 PlayPage absolute root 的定位上下文。 */
+.playFrame {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+}
+
+/* watch 模式离开 /play 后的应用内小窗：右下角悬浮画框，尺寸由内联 aspect-ratio/width 决定。 */
+.miniFrame {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 90;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #050507;
+  box-shadow:
+    0 22px 56px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+  cursor: default;
+}
+
+/* ========== resume 模式：暂存进度恢复卡片 ========== */
+
+.resumeCard {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  padding: 10px 10px 10px 10px;
+  border-radius: 14px;
+  background: rgba(22, 22, 26, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #f5f5f7;
+}
+
+.resumeMain {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resumeCover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 70px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #111;
+}
+
+.resumeCover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.resumeCoverFallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 18px;
+}
+
+.resumePlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.resumeMain:hover .resumePlay {
+  opacity: 1;
+}
+
+.resumeMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.resumeTitle {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resumeEp {
+  font-size: 11.5px;
+  color: rgba(235, 235, 245, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resumeTrack {
+  margin-top: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.resumeTrack i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #f0324d;
+}
+
+.resumeClose {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(235, 235, 245, 0.55);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.resumeClose:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }

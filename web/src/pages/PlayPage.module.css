@@ -1,33 +1,24 @@
 .root {
   position: absolute;
-  /* 中间工作区：左播放卡 + 右信息面板，浮在浅灰内容底上。
-     左边让出常驻悬浮 rail（12+56，再留 24 呼吸 = 92），顶上同样让出顶栏
-     并留 24 呼吸，播放器不侵占导航区与标题栏区。 */
+  /* 画布模式：root 铺满播放工作区但透明，灰底由 AppShell 提供；
+     播放卡/抽屉距窗口的 12 留白由各自 margin/padding 给出。
+     左边让出常驻悬浮 rail（12+56+12=80）。 */
   top: 0;
   right: 0;
   bottom: 0;
   left: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
   display: flex;
   gap: 0;
-  background: var(--window-bg);
+  background: transparent;
   color: rgba(255, 255, 255, 0.92);
   user-select: none;
+  /* 作为竖屏窄窗容器查询的查询容器 */
+  container-type: inline-size;
 }
 
+/* 画布模式不再需要向左侧导航区铺白底 */
 .root::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-1 * (var(--rail-left) + var(--rail-w) + var(--rail-gap)));
-  width: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
-  background: var(--window-bg);
-  pointer-events: none;
-}
-
-/* 清屏时四边归零，不需要这块底色 */
-.root.clean::before {
-  display: none;
+  content: none;
 }
 
 .playerCard {
@@ -35,42 +26,47 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+  /* 上/下/右留 12 画布边距；左 0：root 的 left=80 已含导航右缘 12 呼吸。
+     右侧 12 同时是抽屉关闭时的窗边距、打开时与抽屉之间的灰缝。 */
+  margin: var(--canvas-pad) var(--canvas-pad) var(--canvas-pad) 0;
   background: #000;
-  border-radius: 18px 18px 0 0;
-  box-shadow: none;
+  border-radius: var(--canvas-radius);
+  box-shadow: var(--shadow-canvas);
   overflow: hidden;
 }
 
-/* 右侧抽屉：默认打开；关闭时宽度收到 0，播放卡自动铺满。
-   负 margin 用来吃掉 .root 的 12px gap，关严时不留缝。 */
+/* 右侧抽屉：默认打开；关闭时外层宽度收到 0。外层只负责宽度动画与裁剪，
+   卡片本体放在固定宽度的 .sidePad 里并留出投影空间，阴影不会被 overflow 裁掉。 */
 .sideDrawer {
-  display: flex;
   flex: 0 0 auto;
   width: 0;
   min-height: 0;
-  margin-left: 0;
   overflow: hidden;
-  transition:
-    width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1),
-    margin-left 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: width 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .sideDrawerOpen {
-  width: 348px;
-  margin-left: 0;
+  /* 348 面板 + 右侧 12 画布边距（左侧缝由播放卡右 margin 给出） */
+  width: calc(348px + var(--canvas-pad));
 }
 
-/* 抽屉顶边与顶栏直接相接：去掉上圆角和上边框，避免露出下方灰底两个角。
-   左边框默认也隐去：它紧贴播放卡右上圆角，会在圆角旁形成一段灰线/灰角；
-   黑画面与白抽屉靠明暗自然分界即可。保留 1px 透明边框占位，避免宽度抖动。 */
-.sideDrawer > * {
-  border-radius: 0;
-  border-top: 0;
-  border-left-color: transparent;
+/* 上/右/下各留 12 画布边距，同时作为抽屉投影的绘制 gutter；
+   固定宽度，外层收窄时整体被裁，不会出现 padding 残留宽度。 */
+.sidePad {
+  width: calc(348px + var(--canvas-pad));
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--canvas-pad) var(--canvas-pad) var(--canvas-pad) 0;
+}
+
+.sidePad > * {
+  height: 100%;
+  border-radius: var(--canvas-radius);
+  box-shadow: var(--shadow-canvas);
 }
 
 /* 开发选项「显示参考线」：把播放器与抽屉的中间分界画成红线（仅抽屉展开时） */
-:global(html[data-hg-guides='1']) .sideDrawerOpen > * {
+:global(html[data-hg-guides='1']) .sideDrawerOpen .sidePad > * {
   border-left-color: rgba(240, 50, 77, 0.72);
 }
 
@@ -207,23 +203,240 @@
   background: rgba(255, 255, 255, 0.2);
 }
 
+/* 暂停态中央大播放键：对齐红果——纯白圆角胖三角，无圆底/毛玻璃，仅极轻投影 */
 .bigPlay {
   position: absolute;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
+  top: 45%;
+  left: 50%;
+  z-index: 12; /* 高于 ArtPlayer video 的 z-index:10 与弹幕层 11 */
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
   display: grid;
   place-items: center;
-  padding-left: 4px;
   color: #fff;
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(6px);
-  transition: transform 0.12s ease, background 0.12s ease;
+  background: transparent;
+  opacity: 0.6;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.18));
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.bigPlay svg {
+  width: 60px;
+  height: 60px;
+  display: block;
+  margin-left: 4px; /* 三角光学居中：重心偏左 */
 }
 
 .bigPlay:hover {
-  transform: scale(1.06);
-  background: rgba(0, 0, 0, 0.58);
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+/* ---------- 右下 HUD 互动按钮（与左下信息同处进度条上方安全带） ---------- */
+.hudSide {
+  position: absolute;
+  z-index: 13;
+  right: 28px;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  transition: opacity 0.18s ease;
+}
+
+.hudBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.hudBtn svg {
+  width: 29px;
+  height: 29px;
+  fill: currentColor;
+  filter: drop-shadow(0 1px 5px rgba(0, 0, 0, 0.75));
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.hudBtn em {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+}
+
+.hudBtn:hover svg {
+  transform: translateY(-1px);
+}
+
+.hudOn {
+  color: var(--accent, #f0324d);
+}
+
+.hudOn svg {
+  filter: drop-shadow(0 1px 6px rgba(240, 50, 77, 0.55));
+}
+
+/* ---------- 左下 HUD 信息（结构对齐旧客户端；定位为临时方案） ---------- */
+.hudLeft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  /* 右侧为竖排操作列预留避让，避免长热评钻到按钮下方 */
+  max-width: min(680px, calc(100% - 84px));
+}
+
+.hudHeat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.hudHeat:hover {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.hudHeatIc {
+  font-size: 12px;
+}
+
+.hudTitleRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.hudTitle {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hudTitle:hover {
+  opacity: 0.86;
+}
+
+.hudMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hudTag {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #eaeaef;
+  font-size: 10px;
+  line-height: 1.6;
+  backdrop-filter: blur(4px);
+}
+
+.hudHotSlot {
+  width: 100%;
+  min-height: 20px;
+  display: flex;
+  align-items: center;
+}
+
+.hudHot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  cursor: pointer;
+}
+
+.hudHotTag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ff2d55;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-shadow: none;
+}
+
+.hudHotText {
+  /* 不主动撑满：短评时点赞紧跟文末；长评收缩并单行省略 */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.hudHotText :global(.emPic) {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.22em;
+}
+
+.hudHotLike {
+  flex: none;
+  margin-left: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.hudHotLike svg {
+  width: 12px;
+  height: 12px;
+  fill: #ff2d55;
+}
+
+.hudHot:hover .hudHotText {
+  opacity: 1;
 }
 
 /* ---------- 顶部 ---------- */
@@ -249,7 +462,39 @@
   align-items: center;
   gap: 12px;
   height: 52px;
-  padding: 0 20px 0 80px;
+  /* root.left 已让出左侧悬浮导航 rail（12+56+12），这里不再二次避让；
+     左右与底部 info/controls 的 28px 安全边距对齐。 */
+  padding: 0 28px;
+}
+
+/* 右上 HUD 占位操作组 */
+.topActions {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topIcon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: #fff;
+  opacity: 0.85;
+  cursor: pointer;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.topIcon:hover {
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 1;
 }
 
 .titles {
@@ -317,17 +562,6 @@
   margin-bottom: 10px;
 }
 
-.intro {
-  max-width: 680px;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.72);
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .controls {
   position: relative;
   padding: 0 28px 16px;
@@ -369,6 +603,18 @@
   align-items: center;
   cursor: pointer;
   touch-action: none;
+}
+
+.track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  border-radius: 3px;
+  transform: translateY(-50%);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .trackBuffered,
@@ -567,6 +813,7 @@
 
 /* ---------- 左侧常驻弹幕输入 ---------- */
 .dmField {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -621,6 +868,136 @@
 .dmSend:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+/* ---------- 弹幕表情：输入框内笑脸 + 向上弹出的字节表情网格 ---------- */
+.dmEmojiBtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.dmEmojiBtn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dmEmojiBtn svg path:last-child {
+  stroke-width: 2.4;
+}
+
+.dmEmojiBtn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dmEmojiBtnOn,
+.dmEmojiBtnOn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.dmEmojiPop {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(300px, 72vw);
+  padding: 8px;
+  border-radius: 12px;
+  background: rgba(22, 22, 24, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+}
+
+.dmEmojiGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  max-height: 208px;
+  overflow-y: auto;
+}
+
+.dmEmojiItem {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.dmEmojiItem:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dmEmojiItem img {
+  width: 26px;
+  height: 26px;
+  display: block;
+  pointer-events: none;
+}
+
+.dmEmojiEmpty {
+  grid-column: 1 / -1;
+  padding: 20px 0;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* 输入框只存 [短码] 文本，含表情码时在框上方贴一条图文预览 */
+.dmEmPreview {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 59;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(320px, 72vw);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-height: 88px;
+  overflow: hidden;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(22, 22, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12.5px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.dmEmPreview :global(.emPic) {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- 弹幕设置：重置 / 开关 / 细滑条 / 屏蔽词 ---------- */
@@ -774,6 +1151,7 @@
 }
 
 .clean .playerCard {
+  margin: 0;
   border-radius: 0;
   box-shadow: none;
 }
@@ -952,4 +1330,442 @@
   margin-top: 6px;
   color: #ff8a9c;
   word-break: break-all;
+}
+
+/* ---------- 竖屏窄窗（容器查询，随播放区宽度而非整窗；置于文件末尾以覆盖基础值） ----------
+   仅收敛 HUD 安全边距与信息宽度；底部控件行的收纳/换行在竖屏模式单独处理。 */
+@container (max-width: 620px) {
+  .topRow {
+    gap: 8px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .topActions {
+    gap: 0;
+  }
+
+  .topIcon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .info,
+  .controls {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .scrubFull {
+    margin-left: -14px;
+    margin-right: -14px;
+  }
+
+  .hudSide {
+    right: 14px;
+    gap: 14px;
+  }
+
+  .hudLeft {
+    gap: 6px;
+    /* 给右下竖排操作列留位（图标 29 + 间距） */
+    max-width: calc(100% - 56px);
+  }
+
+  .hudTitle {
+    font-size: 14.5px;
+  }
+}
+
+/* ========== 竖屏模式（由真实视频分辨率驱动；Tauri 端系统窗口已同步收窄） ========== */
+.rootPortrait {
+  left: 0;
+  background: #050507;
+  overflow: hidden;
+}
+
+/* 浏览器开发预览没有系统窗口可缩：把播放 root 自身收成居中手机列。
+   Tauri 窄窗宽度小于该上限，规则不产生额外影响。 */
+.rootPortrait:not(.rootDesktop) {
+  right: 0;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.rootPortrait .playerCard {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* macOS 红绿灯浮在 webview 左上：返回/剧名右移避让，与灯组留出明显间隙 */
+.rootDesktop.rootPortrait .topRow {
+  padding-left: 92px;
+}
+
+.rootPortrait .topRow {
+  gap: 8px;
+  height: 48px;
+  padding-right: 12px;
+}
+
+/* 竖屏视频顶部常有弹幕/字幕，加强渐变避免与返回标题叠在一起 */
+.rootPortrait .topScrim {
+  inset: 0 0 -46px;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.72) 0%,
+    rgba(0, 0, 0, 0.4) 52%,
+    transparent 100%
+  );
+}
+
+.rootPortrait .topActions {
+  gap: 0;
+}
+
+.rootPortrait .topIcon {
+  width: 30px;
+  height: 30px;
+}
+
+/* 竖屏切换按钮：激活用主题色；横屏禁用弱化 */
+.topIconOn {
+  color: #fff;
+  background: rgba(240, 50, 77, 0.85);
+}
+
+.topIconOn:hover {
+  background: rgba(240, 50, 77, 1);
+}
+
+.topIcon:disabled {
+  opacity: 0.28;
+  cursor: default;
+  background: transparent;
+}
+
+/* 左下信息带收紧 */
+.rootPortrait .info {
+  padding-left: 12px;
+  padding-right: 12px;
+  margin-bottom: 8px;
+}
+
+.rootPortrait .hudLeft {
+  gap: 6px;
+  max-width: calc(100% - 52px);
+}
+
+.rootPortrait .hudTitle {
+  font-size: 14.5px;
+}
+
+.rootPortrait .hudSide {
+  right: 12px;
+  gap: 14px;
+}
+
+/* 控件：进度通栏，第一行播放控制 + 高频项，第二行弹幕输入。
+   .btnLeft 在窄屏 display:contents，使其子项可参与 .btnRow 的换行排序。 */
+.rootPortrait .controls {
+  padding: 0 12px 12px;
+}
+
+.rootPortrait .scrubFull {
+  margin-left: -12px;
+  margin-right: -12px;
+}
+
+.rootPortrait .btnRow {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 8px;
+  row-gap: 8px;
+}
+
+.rootPortrait .btnLeft {
+  display: contents;
+}
+
+/* 第一行与第二行之间的强制换行点 */
+.rootPortrait .btnRow::before {
+  content: '';
+  order: 3;
+  flex: 0 0 100%;
+  height: 0;
+}
+
+.rootPortrait .btnLeft > .ctrlBtn,
+.rootPortrait .btnLeft > .playBtn,
+.rootPortrait .btnLeft > .timeCode {
+  order: 1;
+}
+
+.rootPortrait .btnRight {
+  order: 2;
+  margin-left: auto;
+  gap: 8px;
+}
+
+.rootPortrait .btnRight .textBtn {
+  padding: 0 9px;
+}
+
+.rootPortrait .dmField {
+  order: 4;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  margin-left: 0;
+}
+
+/* 弹幕开关/设置按钮跟在输入框右侧，组成第二行 */
+.rootPortrait .btnLeft > .menuWrap {
+  order: 5;
+  flex: 0 0 auto;
+}
+
+/* 窄屏弹出菜单：menuWrap 退化为静态，让面板相对 .controls 定位，
+   左右贴齐控件区、整体上移到控件行上方，避免宽度塌缩成按钮宽导致文字竖排。 */
+.rootPortrait .menuWrap {
+  position: static;
+}
+
+.rootPortrait .qualityMenu,
+.rootPortrait .dmMenu {
+  left: 12px;
+  right: 12px;
+  bottom: 98px;
+  width: auto;
+  max-width: none;
+  max-height: min(58vh, 480px);
+  overflow-y: auto;
+  z-index: 60;
+}
+
+/* 选集/简介/评论/弹幕抽屉：窄窗全屏覆盖，不再以 348 侧栏挤压播放卡 */
+.rootPortrait .sideDrawer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 40;
+  padding: 0;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1), visibility 0s linear 0.24s;
+}
+
+.rootPortrait .sideDrawerOpen {
+  width: 100%;
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.rootPortrait .sidePad {
+  width: 100%;
+  padding: 0;
+}
+
+.rootPortrait .sidePad > * {
+  width: 100%;
+  border-radius: 0;
+}
+
+/* ========== 小窗模式（compact：置顶迷你播放，任意视频可用） ==========
+   与 rootPortrait 叠加：复用窄屏安全边距，但进一步隐藏信息/互动/弹幕输入，
+   只保留 进度条 + 上一集/播放/下一集/时间，以及顶部还原、关闭。 */
+
+/* 小窗专用按钮：常规态隐藏，仅 compact 显示 */
+.compactOnly {
+  display: none;
+}
+
+.rootCompact {
+  left: 0;
+  background: #050507;
+  overflow: hidden;
+}
+
+/* 浏览器开发预览没有系统窗口：把播放 root 收成右下角悬浮小卡。
+   应用内全局 mini（rootInAppMini）由 AppShell 的 miniFrame 给尺寸，不走这套 fixed 定位。 */
+.rootCompact:not(.rootDesktop):not(.rootInAppMini) {
+  top: auto;
+  right: 18px;
+  bottom: 18px;
+  left: auto;
+  width: 320px;
+  height: 200px;
+  margin: 0;
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  position: fixed;
+  z-index: 80;
+}
+
+.rootCompact .playerCard {
+  margin: 0;
+  border-radius: inherit;
+  box-shadow: none;
+}
+
+/* 顶部更矮；macOS 红绿灯在左上，隐藏返回圆钮与标题，整条可拖拽。 */
+.rootCompact .topRow {
+  height: 38px;
+  gap: 6px;
+  padding-right: 8px;
+}
+
+.rootDesktop.rootCompact .topRow {
+  padding-left: 76px;
+}
+
+.rootCompact .titles,
+.rootCompact .iconBtn,
+.rootCompact .info,
+.rootCompact .hudSide,
+.rootCompact .dmField,
+.rootCompact .btnRight,
+.rootCompact .btnLeft > .menuWrap {
+  display: none;
+}
+
+/* 常规操作按钮（竖屏/投屏/分享/更多/小窗入口）在小窗内全部隐藏，
+   只放行带 compactOnly 的还原/关闭。 */
+.rootCompact .topActions .topIcon:not(.compactOnly) {
+  display: none;
+}
+
+.rootCompact .topActions {
+  gap: 2px;
+}
+
+.rootCompact .compactOnly {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+}
+
+.rootCompact .topScrim {
+  inset: 0 0 -30px;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.66) 0%,
+    rgba(0, 0, 0, 0.28) 60%,
+    transparent 100%
+  );
+}
+
+/* 底部只留进度 + 一行播控；覆盖竖屏模式的两行换行规则。 */
+.rootCompact .bottom {
+  padding-bottom: 8px;
+}
+
+.rootCompact .bottomScrim {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.32) 55%, transparent 100%);
+}
+
+.rootCompact .controls {
+  padding: 0 10px;
+}
+
+.rootCompact .scrubFull {
+  margin-left: -10px;
+  margin-right: -10px;
+}
+
+.rootCompact .btnRow {
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 0;
+}
+
+.rootCompact .btnRow::before {
+  content: none;
+}
+
+.rootCompact .btnLeft {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rootCompact .btnLeft > .ctrlBtn,
+.rootCompact .btnLeft > .playBtn,
+.rootCompact .btnLeft > .timeCode {
+  order: 0;
+}
+
+.rootCompact .playBtn {
+  width: 34px;
+  height: 34px;
+}
+
+.rootCompact .ctrlBtn {
+  width: 30px;
+  height: 30px;
+}
+
+.rootCompact .timeCode {
+  margin-left: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 极窄小窗：时间码整体让位给播控按钮。 */
+@container (max-width: 250px) {
+  .rootCompact .timeCode {
+    display: none;
+  }
+}
+
+/* 小窗内不响应弹幕输入相关弹层（输入框已隐藏，双保险）。 */
+.rootCompact .dmMenu,
+.rootCompact .qualityMenu {
+  display: none !important;
+}
+
+/* ========== 应用内全局 mini（watch 模式，由 AppShell miniFrame 承载） ========== */
+.rootInAppMini {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+/* 卡片在主窗右下角，不与 macOS 红绿灯相邻：撤销系统竖屏/小窗的左侧避让。 */
+.rootDesktop.rootInAppMini .topRow,
+.rootInAppMini .topRow {
+  padding-left: 10px;
+}
+
+.rootInAppMini .topRow {
+  cursor: default;
+}
+
+/* ========== 常规窗口下手动竖屏布局：仍保留全局标题栏与侧栏 ==========
+   compact / 应用内 mini 已在上面单独做全屏小窗，不套用这些画布边距。 */
+.rootPortrait:not(.rootCompact):not(.rootInAppMini) {
+  left: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
+  background: transparent;
+}
+
+.rootPortrait:not(.rootCompact):not(.rootInAppMini) .playerCard {
+  margin: var(--canvas-pad) var(--canvas-pad) var(--canvas-pad) 0;
+  border-radius: var(--canvas-radius);
+  box-shadow: var(--shadow-canvas);
+}
+
+.rootDesktop.rootPortrait:not(.rootCompact):not(.rootInAppMini) .topRow {
+  padding-left: 14px;
 }

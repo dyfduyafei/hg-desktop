@@ -1,16 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   api,
   accountApi,
   streamUrl,
+  vstreamUrl,
   QUALITIES,
+  type CommentItem,
   type DanmakuItem,
   type Episode,
   type PlayState,
   type Quality,
   type SeriesDetail,
 } from '../api'
-import { replaceNavigate, useRoute } from '../app/router'
+import { navigate, replaceNavigate, useRoute } from '../app/router'
+import {
+  applyWindowMode,
+  desktopRuntime,
+  loadAutoPortrait,
+  saveAutoPortrait,
+  startWindowDrag,
+  useCompact,
+  usePortrait,
+} from '../app/windowMode'
+import {
+  endPlaySession,
+  getPlaySettings,
+  setBgPlayEnabled,
+  setLeaveMode,
+  setPlayIdentity,
+  setResumeCard,
+  usePlaySession,
+} from '../app/playSession'
+import { EmojiText, useEmojiPictures } from '../app/emoji'
+import { getEpisodesCached, warmVStream } from '../app/prefetch'
 import {
   fmtClock,
   loadAutoNext,
@@ -36,14 +58,42 @@ import {
   saveDuration,
   saveGuides,
   saveHudHide,
+  saveLastEpisode,
   savePosition,
 } from '../app/playback'
 import { ArtStage } from './ArtStage'
-import { PlaySidePanel } from './PlaySidePanel'
+import { PlaySidePanel, type Tab as SideTab } from './PlaySidePanel'
 import { DanmakuLayer } from './DanmakuLayer'
 import { DmHeatmap } from './DmHeatmap'
+import { isLoggedIn, useAccount } from '../app/accountStore'
 import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
+
+/** HUD 数字紧凑格式：过万 x.x万、过亿 x.x亿 */
+function fmtHud(n?: number | null): string {
+  const v = Number(n) || 0
+  if (v >= 100_000_000) return `${(v / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`
+  if (v >= 10_000) return `${(v / 10_000).toFixed(1).replace(/\.0$/, '')}万`
+  return String(v)
+}
+
+/** 点赞是分集维度；官方写接口未接通前，先按 episodeId 存在本机。 */
+const EP_LIKE_KEY = 'hg-desktop.like.episode'
+function readLikedEpisodeIds(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(EP_LIKE_KEY) || '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+function writeLikedEpisodeIds(ids: string[]) {
+  try {
+    localStorage.setItem(EP_LIKE_KEY, JSON.stringify(ids))
+  } catch {
+    /* 隐私模式等场景忽略 */
+  }
+}
 
 type Phase = 'meta' | 'preparing' | 'ready' | 'error'
 
@@ -113,10 +163,30 @@ function mergeDup(list: DanmakuItem[]): DanmakuItem[] {
   return out
 }
 
-export function PlayPage() {
+export function PlayPage({
+  floating = false,
+  onEndFloating,
+}: {
+  /** 应用内全局小窗（watch 模式离开 /play 后由 AppShell 常驻渲染） */
+  floating?: boolean
+  /** 小窗点 X 结束会话时通知 AppShell 卸载常驻层 */
+  onEndFloating?: () => void
+} = {}) {
   const route = useRoute()
-  const seriesId = route.segments[1] ?? ''
-  const routeNumber = Math.max(1, Number(route.segments[2]) || 1)
+  const urlSeriesId = route.segments[1] ?? ''
+  const urlNumber = Math.max(1, Number(route.segments[2]) || 1)
+  // watch 常驻离开 /play 后全局路由变成其他页面：冻结最后一次播放的剧/集号，
+  // 避免详情与选集 effect 因 seriesId 变化而重置、打断小窗播放。
+  const [lockedRoute, setLockedRoute] = useState({ seriesId: urlSeriesId, routeNumber: urlNumber })
+  useEffect(() => {
+    if (route.group === 'play' && urlSeriesId) {
+      setLockedRoute({ seriesId: urlSeriesId, routeNumber: urlNumber })
+    }
+  }, [route.group, urlSeriesId, urlNumber])
+  const seriesId = route.group === 'play' ? urlSeriesId : lockedRoute.seriesId
+  const routeNumber = route.group === 'play' ? urlNumber : lockedRoute.routeNumber
+
+  const bgSession = usePlaySession()
 
   const [detail, setDetail] = useState<SeriesDetail | null>(null)
   const [eps, setEps] = useState<Episode[]>([])
@@ -144,9 +214,12 @@ export function PlayPage() {
   const [prep, setPrep] = useState(0)
   const [errMsg, setErrMsg] = useState('')
   const [retryTick, setRetryTick] = useState(0)
+  /* 标记走旧「整集下载/重封装」兜底链路的分集；空表示默认流式代理 */
+  const [legacyEp, setLegacyEp] = useState('')
 
   const [src, setSrc] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [buffering, setBuffering] = useState(true)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
   /* 视频原始分辨率：弹幕只飞在真实画面里，不铺到左右黑边 */
@@ -175,6 +248,11 @@ export function PlayPage() {
   const [dmText, setDmText] = useState('')
   const [dmSending, setDmSending] = useState(false)
   const [dmTip, setDmTip] = useState('')
+  /* 弹幕表情面板：字节系图片短码，选中插进输入框 */
+  const [showDmEmoji, setShowDmEmoji] = useState(false)
+  const dmInputRef = useRef<HTMLInputElement | null>(null)
+  const dmFieldRef = useRef<HTMLDivElement | null>(null)
+  const emojiPics = useEmojiPictures()
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
@@ -208,6 +286,14 @@ export function PlayPage() {
   const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
 
+  // HUD 互动按钮：抽屉 tab、剧级评论数、收藏 / 点赞态
+  const [sideTab, setSideTab] = useState<SideTab>('eps')
+  const [hudCmt, setHudCmt] = useState<number | null>(null)
+  const [favOn, setFavOn] = useState(false)
+  const [favBusy, setFavBusy] = useState(false)
+  const [liked, setLiked] = useState(false)
+  const [hotCmt, setHotCmt] = useState<CommentItem | null>(null)
+
   const artRef = useRef<Artplayer | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
   const seekAtRef = useRef(0)
@@ -220,6 +306,73 @@ export function PlayPage() {
   currentRef.current = current
   durationRef.current = duration
 
+  /* 按剧记住当前集号：切集 / 自动连播 / 外部带集进入都会更新，供详情页“继续播放” */
+  useEffect(() => {
+    if (seriesId && ep?.number) saveLastEpisode(seriesId, ep.number)
+  }, [seriesId, ep?.number])
+
+  const loggedIn = useAccount(isLoggedIn)
+  const openLogin = useAccount((s) => s.openLogin)
+
+  // 点赞是分集态：切集后按 episodeId 从 localStorage 读回。
+  useEffect(() => {
+    setLiked(Boolean(ep?.id) && readLikedEpisodeIds().includes(ep.id))
+  }, [ep?.id])
+
+  // 收藏态：登录后从收藏列表匹配（与详情页同一口径）
+  useEffect(() => {
+    if (!loggedIn) {
+      setFavOn(false)
+      return
+    }
+    let alive = true
+    void accountApi
+      .collect()
+      .then((list) => {
+        if (alive) setFavOn((list.items ?? []).some((it) => it.series_id === seriesId))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [loggedIn, seriesId])
+
+  // 点赞数是分集维度，只展示当前集 digg_count。
+  const likeBase = ep?.digg_count || 0
+
+  // 左下 HUD 标签：取详情分类前 4 个
+  const hudTags = useMemo(() => (detail?.cats ?? []).slice(0, 4), [detail])
+
+  // 左下 HUD 热评：取本集点赞最高的一条（与旧客户端一致，排除本机“我”）
+  useEffect(() => {
+    const eid = ep?.id
+    if (!seriesId || !eid) {
+      setHotCmt(null)
+      return
+    }
+    let alive = true
+    setHotCmt(null)
+    void api
+      .episodeComments(seriesId, eid, '', 30)
+      .then((p) => {
+        if (!alive) return
+        let best: CommentItem | null = null
+        for (const c of p.items ?? []) {
+          if (!(c.text || '').trim() || c.user === '我') continue
+          if (!best || (c.likes || 0) > (best.likes || 0)) best = c
+        }
+        if (best) {
+          setHotCmt({ ...best, text: best.text.replace(/\s+/g, ' ').trim() })
+        }
+      })
+      .catch(() => {
+        if (alive) setHotCmt(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [seriesId, ep?.id])
+
   /* ---------- 详情 + 选集 ---------- */
   useEffect(() => {
     let alive = true
@@ -228,10 +381,10 @@ export function PlayPage() {
     setMetaErr('')
     void (async () => {
       try {
-        const [d, e] = await Promise.all([api.series(seriesId), api.episodes(seriesId)])
+        const [d, e] = await Promise.all([api.series(seriesId), getEpisodesCached(seriesId)])
         if (!alive) return
         setDetail(d)
-        setEps(e.items ?? [])
+        setEps(e)
       } catch (e) {
         if (alive) setMetaErr(e instanceof Error ? e.message : String(e))
       }
@@ -292,12 +445,33 @@ export function PlayPage() {
   pushRef.current = pushHistory
   const epRef = useRef<Episode | undefined>(ep)
   epRef.current = ep
+  const detailRef = useRef<SeriesDetail | null>(detail)
+  detailRef.current = detail
+  const seriesIdRef = useRef(seriesId)
+  seriesIdRef.current = seriesId
+  // 显式 X 结束时为 true：resume 模式也不再生成续播卡片。
+  const endSessionRef = useRef(false)
   useEffect(() => {
     return () => {
       flushRef.current()
       const e = epRef.current
       if (e && currentRef.current > 3 && durationRef.current > 0) {
         pushRef.current(e.id, currentRef.current, durationRef.current, e.number)
+      }
+      // resume（暂存进度）模式：非显式结束的卸载（返回/导航/关开关）生成恢复卡片。
+      const cfg = getPlaySettings()
+      if (cfg.enabled && cfg.mode === 'resume' && !endSessionRef.current && e) {
+        const d = durationRef.current
+        setResumeCard({
+          seriesId: seriesIdRef.current,
+          epId: e.id,
+          epNumber: e.number,
+          title: detailRef.current?.title ?? '',
+          cover: detailRef.current?.cover_url,
+          current: currentRef.current,
+          duration: d > 0 ? d : 0,
+          savedAt: Date.now(),
+        })
       }
       notifyHistoryChanged()
     }
@@ -308,10 +482,17 @@ export function PlayPage() {
     if (!ep) return
     const epId = ep.id
     seekAtRef.current = loadPosition(epId)
-    setSrc('')
+    // 不卸载 ArtStage：保留同一个 <video> 实例，新地址就绪后走 switchUrl，减少切集黑场。
+    try {
+      artRef.current?.pause?.()
+    } catch {
+      /* ignore */
+    }
     setCurrent(0)
     setDuration(loadDuration(epId))
     setBuffered(0)
+    setSeeking(null)
+    setBuffering(true)
     setErrMsg('')
     setPhase('preparing')
     setPrep(0)
@@ -321,6 +502,26 @@ export function PlayPage() {
     let tries = 0
     let netFails = 0
     const started = Date.now()
+
+    // 默认走本地流式解密代理（边下边播 + Range，无需等整集重封装）。
+    // 仅当本集流式失败被标记（legacyEp === epId）时，才落到下面的旧链路。
+    if (legacyEp !== epId) {
+      vstreamUrl(epId, quality)
+        .then((url) => {
+          if (!alive) return
+          setPrep(1)
+          setSrc(url)
+          setPhase('ready')
+          setLoadMs(Date.now() - started)
+        })
+        .catch(() => {
+          if (alive) setLegacyEp(epId)
+        })
+      return () => {
+        alive = false
+        if (timer) window.clearTimeout(timer)
+      }
+    }
 
     const giveUp = (msg: string) => {
       if (!alive) return
@@ -374,9 +575,9 @@ export function PlayPage() {
       }
     }
 
-    /* 顺带预取下一集（内核幂等，已在准备也无妨） */
+    /* 预热下一集流式路由；失败不影响当前集，真正起播时会重新解析 */
     const next = eps[idx + 1]
-    void api.preparePlay(epId, quality, next?.id).catch(() => undefined)
+    if (next) void warmVStream(next.id, quality)
     timer = window.setTimeout(tick, 400)
 
     return () => {
@@ -385,7 +586,7 @@ export function PlayPage() {
     }
     // retryTick：手动重试时重跑；idx/quality 变化自然重跑
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ep?.id, quality, retryTick])
+  }, [ep?.id, quality, retryTick, legacyEp])
 
   /* ---------- 播放控制 ---------- */
   const pokeControls = useCallback(() => {
@@ -398,14 +599,14 @@ export function PlayPage() {
       /* 弹幕/播放设置/发送条打开时钉住控件，别让用户填到一半消失 */
       if (
         a && a.video && !a.video.paused &&
-        !showEps && !showQuality && !showRate && !showDmSet && !showPlaySet && !dmFocus
+        !showEps && !showQuality && !showRate && !showDmSet && !showPlaySet && !dmFocus && !showDmEmoji
       ) {
         setControlsOn(false)
         setShowQuality(false)
         setShowRate(false)
       }
     }, hudHide * 1000)
-  }, [showEps, showQuality, showRate, showDmSet, showPlaySet, dmFocus, hudHide])
+  }, [showEps, showQuality, showRate, showDmSet, showPlaySet, dmFocus, showDmEmoji, hudHide])
 
   useEffect(() => {
     pokeControls()
@@ -451,6 +652,56 @@ export function PlayPage() {
     },
     [eps, idx, seriesId, ep, flushProgress, pushHistory],
   )
+
+  /* ---------- HUD 互动按钮：收藏 / 点赞 / 评论 / 选集 ---------- */
+  const openHudTab = useCallback(
+    (t: SideTab) => {
+      setShowEps(true)
+      setSideTab(t)
+      pokeControls()
+    },
+    [pokeControls],
+  )
+
+  const toggleFav = useCallback(async () => {
+    if (!loggedIn) {
+      openLogin()
+      return
+    }
+    if (favBusy) return
+    const next = !favOn
+    setFavOn(next)
+    setFavBusy(true)
+    try {
+      await accountApi.collectSet(seriesId, next, {
+        title: detail?.title,
+        cover: detail?.cover_url,
+        episode_cnt: detail?.episode_count,
+      })
+    } catch {
+      // 写失败回滚乐观态
+      setFavOn(!next)
+    } finally {
+      setFavBusy(false)
+    }
+  }, [loggedIn, openLogin, favBusy, favOn, seriesId, detail])
+
+  const toggleLike = useCallback(() => {
+    if (!loggedIn) {
+      openLogin()
+      return
+    }
+    const epId = ep?.id
+    if (!epId) return
+    setLiked((cur) => {
+      const next = !cur
+      const ids = new Set(readLikedEpisodeIds())
+      if (next) ids.add(epId)
+      else ids.delete(epId)
+      writeLikedEpisodeIds([...ids])
+      return next
+    })
+  }, [loggedIn, openLogin, ep?.id])
 
   /* ---------- 弹幕 ---------- */
   /* 换集/拿到时长后拉一次；内核按 30 秒窗口并发取回再合并排序 */
@@ -552,6 +803,37 @@ export function PlayPage() {
     }
   }, [dmText, dmSending, sendDm])
 
+  /* 选表情：把 [短码] 插到输入光标处（无选区则追加到末尾），再把焦点和光标还回输入框 */
+  const insertDmEmoji = useCallback(
+    (code: string) => {
+      const el = dmInputRef.current
+      const start = el?.selectionStart ?? dmText.length
+      const end = el?.selectionEnd ?? dmText.length
+      const next = (dmText.slice(0, start) + code + dmText.slice(end)).slice(0, 60)
+      setDmText(next)
+      requestAnimationFrame(() => {
+        if (!el) return
+        el.focus()
+        const pos = Math.min(start + code.length, next.length)
+        el.setSelectionRange(pos, pos)
+      })
+      pokeControls()
+    },
+    [dmText, pokeControls],
+  )
+
+  /* 表情面板：点输入区/面板以外的地方收起 */
+  useEffect(() => {
+    if (!showDmEmoji) return
+    const onDown = (e: MouseEvent) => {
+      if (dmFieldRef.current && !dmFieldRef.current.contains(e.target as Node)) {
+        setShowDmEmoji(false)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [showDmEmoji])
+
   /* 返回：优先后退到进入播放前的页面（详情/历史），不再 push 一条新详情，
      直达/无历史可退时，用 replace 落到详情（同样不新增栈）。 */
   const exitPlayer = useCallback(() => {
@@ -601,6 +883,8 @@ export function PlayPage() {
   /* 键盘：空格播放暂停，←/→ 快退快进，↑/↓ 切上下集，Esc 先收菜单再收抽屉 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // 应用内小窗浮在其他页面上时，不接管全局键盘，避免和底层页面/输入冲突。
+      if (floating) return
       if (e.key === 'Escape') {
         if (showPlaySet) return setShowPlaySet(false)
         if (showDmSet) return setShowDmSet(false)
@@ -637,7 +921,7 @@ export function PlayPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp, floating])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -673,6 +957,108 @@ export function PlayPage() {
     }
   }
 
+  // 竖屏模式：默认手动。auto=自动时竖屏集自动收窗；否则只能用顶部按钮手动进入。
+  const uiPortrait = usePortrait()
+  const uiCompact = useCompact()
+  const [autoPortrait, setAutoPortrait] = useState(loadAutoPortrait)
+  const [manualPortrait, setManualPortrait] = useState<boolean | null>(null)
+  const [portraitVideo, setPortraitVideo] = useState(false)
+  // 小窗模式：任意视频均可手动进入，窗口置顶缩小；切集/连播保持小窗。
+  const [compact, setCompact] = useState(false)
+  // 手动覆盖优先于自动偏好；横屏视频恒为 false（按钮禁用、不收窗）。
+  const wantPortrait = portraitVideo && (manualPortrait ?? autoPortrait)
+  const videoRatio = vidSize.w > 0 && vidSize.h > 0 ? vidSize.w / vidSize.h : null
+
+  // 统一窗口模式：系统 compact 优先级最高，其次竖屏收窄，否则常规大窗。
+  // 应用内 floating 小窗不改系统窗口尺寸（主窗留给底层页面），强制系统窗口常规态。
+  useEffect(() => {
+    if (floating) {
+      void applyWindowMode({ portrait: false, compact: false, ratio: videoRatio })
+      return
+    }
+    void applyWindowMode({ portrait: wantPortrait, compact, ratio: videoRatio })
+  }, [wantPortrait, compact, videoRatio, floating])
+
+  // 上报低频播放身份，供 AppShell 常驻 mini 层 / 恢复路由使用。
+  useEffect(() => {
+    if (!seriesId || !ep) return
+    setPlayIdentity({
+      seriesId,
+      epId: ep.id,
+      epNumber: ep.number,
+      title: detail?.title ?? '',
+      cover: detail?.cover_url,
+      ratio: videoRatio,
+    })
+  }, [seriesId, ep, detail?.title, detail?.cover_url, videoRatio])
+
+  // 应用内小窗：点还原回到大播放页；X 显式结束并通知外壳卸载。
+  const expandFromFloating = useCallback(() => {
+    if (!seriesId) return
+    navigate(`/play/${seriesId}/${ep?.number ?? routeNumber}`)
+  }, [seriesId, ep?.number, routeNumber])
+
+  const endFloating = useCallback(() => {
+    endSessionRef.current = true
+    endPlaySession()
+    onEndFloating?.()
+  }, [onEndFloating])
+
+  // 切集清除竖屏手动覆盖，回到该集对应的自动/默认策略；小窗保持。
+  useEffect(() => {
+    setManualPortrait(null)
+  }, [ep?.id])
+
+  // 离开播放页（播放页不进 KeepAlive，切走即卸载）：恢复常规窗口并取消置顶。
+  useEffect(() => () => {
+    void applyWindowMode({ portrait: false, compact: false })
+  }, [])
+
+  const exitCompact = useCallback(() => setCompact(false), [])
+
+  const toggleCompact = useCallback(() => {
+    setCompact((v) => {
+      const next = !v
+      if (next) {
+        // 进入小窗前收起所有浮层/抽屉，避免窄窗里残留大面板。
+        setShowEps(false)
+        setShowQuality(false)
+        setShowRate(false)
+        setShowDmSet(false)
+        setShowPlaySet(false)
+        setClean(false)
+      }
+      return next
+    })
+    pokeControls()
+  }, [pokeControls])
+
+  const togglePortrait = useCallback(() => {
+    if (!portraitVideo) return
+    setManualPortrait(!wantPortrait)
+  }, [portraitVideo, wantPortrait])
+
+  const choosePortraitMode = useCallback((auto: boolean) => {
+    setAutoPortrait(auto)
+    saveAutoPortrait(auto)
+    if (auto) {
+      setManualPortrait(null) // 切到自动：立即按视频方向跟随
+    } else {
+      // 切到手动：把当前是否竖屏固化为手动值，避免窗口突然跳变。
+      setManualPortrait(wantPortrait)
+    }
+  }, [wantPortrait])
+
+  // 顶部空白/标题区拖拽移动窗口；按钮、输入框等交互控件不触发。
+  const onTopDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    // 应用内小窗是页面内浮层，不能拖整个系统窗口。
+    if (floating) return
+    const el = e.target as HTMLElement | null
+    if (el?.closest('button,a,input,textarea,select,[data-no-drag]')) return
+    startWindowDrag()
+  }, [floating])
+
   const handleMeta = (a: Artplayer) => {
     const d = a.duration || 0
     if (d > 0) {
@@ -680,7 +1066,11 @@ export function PlayPage() {
       if (ep) saveDuration(ep.id, d)
     }
     const v = a.video as HTMLVideoElement | undefined
-    if (v?.videoWidth && v?.videoHeight) setVidSize({ w: v.videoWidth, h: v.videoHeight })
+    if (v?.videoWidth && v?.videoHeight) {
+      setVidSize({ w: v.videoWidth, h: v.videoHeight })
+      // 只记录视频方向；是否收窗由「自动/手动 + 手动覆盖」派生，不在此直接切窗。
+      setPortraitVideo(v.videoHeight > v.videoWidth)
+    }
     const start = seekAtRef.current
     if (start > 3 && d > 0 && start < d - 2) {
       a.currentTime = start
@@ -824,7 +1214,11 @@ export function PlayPage() {
     // effect 依赖 quality 会重新 prepare；进度按 episodeId 已落盘，ready 后自动 seek
   }
 
-  const retry = () => setRetryTick((n) => n + 1)
+  const retry = () => {
+    // 手动重试优先重新尝试更快的流式链路
+    setLegacyEp('')
+    setRetryTick((n) => n + 1)
+  }
 
   const progressRatio = duration > 0 ? (seeking ?? current) / duration : 0
   const seekLabel = seeking != null ? seeking : current
@@ -866,11 +1260,25 @@ export function PlayPage() {
   const epName = (ep?.title || '').trim()
   const epNameRedundant = /^第\s*\d+\s*集$/.test(epName)
   const epSuffix = epName && !epNameRedundant ? ` · ${epName}` : ''
-  const intro = useMemo(() => (detail?.description || '').trim(), [detail?.description])
+
+  /* 画面单击的唯一处理：长按倍速松手后的 click 吞掉；清屏时只退出清屏、不切换播放；
+     其余情况切换播放/暂停。ArtPlayer 内置 click 已在 ArtStage 捕获层截断。 */
+  const handleSurfaceClick = useCallback(() => {
+    if (longFired.current) {
+      longFired.current = false
+      return
+    }
+    if (clean) {
+      setClean(false)
+      pokeControls()
+      return
+    }
+    togglePlay()
+  }, [clean, pokeControls, togglePlay])
 
   return (
     <div
-      className={`${css.root} ${controlsOn && !clean ? '' : css.hideCursor} ${clean ? css.clean : ''}`}
+      className={`${css.root} ${controlsOn && !clean ? '' : css.hideCursor} ${clean ? css.clean : ''} ${uiPortrait || floating ? css.rootPortrait : ''} ${uiCompact || floating ? css.rootCompact : ''} ${floating ? css.rootInAppMini : ''} ${desktopRuntime ? css.rootDesktop : ''}`}
       onMouseMove={clean ? undefined : pokeControls}
       onMouseLeave={() => playing && setControlsOn(false)}
     >
@@ -879,29 +1287,21 @@ export function PlayPage() {
       {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
       <div
         className={css.stage}
-        onClick={() => {
-          /* 长按倍速松手后的 click 不触发暂停/退出清屏 */
-          if (longFired.current) {
-            longFired.current = false
-            return
-          }
-          if (clean) {
-            setClean(false)
-            pokeControls()
-            return
-          }
-          togglePlay()
+        onClick={(e) => {
+          /* 画面 <video> 的点击由 ArtStage 捕获接管；这里只兜底 host 外的覆盖层。
+             按钮/输入框各自处理，冒泡到舞台时不再二次切换播放。 */
+          if ((e.target as HTMLElement).closest('button,a,input,textarea,[data-no-stage-click]')) return
+          handleSurfaceClick()
         }}
-        onDoubleClick={toggleFullscreen}
+        onDoubleClick={floating ? expandFromFloating : uiCompact ? exitCompact : toggleFullscreen}
         onPointerDown={onStagePointerDown}
         onPointerMove={onStagePointerMove}
         onPointerUp={onStagePointerUp}
         onPointerCancel={onStagePointerUp}
         onPointerLeave={onStagePointerUp}
       >
-        {phase === 'ready' && src && ep && (
+        {src && ep && (
           <ArtStage
-            key={`${ep.id}-${quality}`}
             url={src}
             rate={rate}
             onReady={(a) => {
@@ -909,9 +1309,22 @@ export function PlayPage() {
             }}
             onMeta={handleMeta}
             onTime={handleTime}
-            onPlay={() => setPlaying(true)}
+            onPlay={() => {
+              setPlaying(true)
+              setBuffering(false)
+            }}
             onPause={() => setPlaying(false)}
+            onLoadingChange={setBuffering}
             onEnded={handleEnded}
+            onError={() => {
+              setBuffering(false)
+              // 流式解码/网络失败：本集自动回退整集下载重封装链路（只回退一次）
+              if (legacyEp !== ep.id) {
+                setErrMsg('流式播放异常，正在切换兼容模式…')
+                setLegacyEp(ep.id)
+              }
+            }}
+            onSurfaceClick={handleSurfaceClick}
           />
         )}
 
@@ -1024,11 +1437,17 @@ export function PlayPage() {
           </div>
         )}
 
-        {/* 暂停大按钮 */}
-        {phase === 'ready' && !playing && (
+        {/* 暂停大按钮：切集/缓冲时由 loading 提示，避免播放键和转圈重叠 */}
+        {phase === 'ready' && !playing && !buffering && (
           <button className={css.bigPlay} onClick={togglePlay} aria-label="播放">
-            <svg viewBox="0 0 24 24" width="34" height="34">
-              <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M7 4.6 19.6 12 7 19.4Z"
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth="3.8"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
         )}
@@ -1037,7 +1456,7 @@ export function PlayPage() {
       {/* 顶部栏 */}
       <div className={`${css.top} ${controlsOn && !clean ? '' : css.fadeOut}`}>
         <div className={css.topScrim} />
-        <div className={css.topRow}>
+        <div className={css.topRow} onPointerDown={onTopDrag}>
           <button className={css.iconBtn} onClick={exitPlayer} aria-label="返回">
             <svg viewBox="0 0 24 24" width="20" height="20">
               <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2"
@@ -1048,6 +1467,62 @@ export function PlayPage() {
             <div className={css.dramaName}>{title}</div>
             <div className={css.epName}>{epLabel}{epSuffix}</div>
           </div>
+
+          {/* 右上操作：竖屏模式 + 小窗模式 */}
+          <div className={css.topActions} onPointerDown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`${css.topIcon} ${uiPortrait ? css.topIconOn : ''}`}
+              onClick={togglePortrait}
+              disabled={!portraitVideo}
+              aria-pressed={uiPortrait}
+              aria-label="竖屏模式"
+              title={portraitVideo ? (uiPortrait ? '退出竖屏模式' : '竖屏模式') : '仅竖屏视频可用'}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="7" y="3" width="10" height="18" rx="2.4" />
+                <path d="M10.5 18.2h3" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`${css.topIcon} ${uiCompact ? css.topIconOn : ''}`}
+              onClick={toggleCompact}
+              aria-pressed={uiCompact}
+              aria-label="小窗模式"
+              title="小窗模式（置顶迷你播放）"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3.5" y="5.5" width="17" height="13" rx="2.2" />
+                <rect x="11" y="11" width="7.5" height="5.5" rx="1.2" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`${css.topIcon} ${css.compactOnly}`}
+              onClick={floating ? expandFromFloating : exitCompact}
+              aria-label="还原大窗"
+              title="还原大窗（双击画面也可退出小窗）"
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 4h6v6" />
+                <path d="M20 4l-8 8" />
+                <path d="M10 20H4v-6" />
+                <path d="M4 20l8-8" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`${css.topIcon} ${css.compactOnly}`}
+              onClick={floating ? endFloating : exitPlayer}
+              aria-label="关闭小窗"
+              title={floating ? '关闭小窗并结束播放' : '关闭并返回详情'}
+            >
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1055,7 +1530,144 @@ export function PlayPage() {
       <div className={`${css.bottom} ${controlsOn && !clean ? '' : css.fadeOut}`}>
         <div className={css.bottomScrim} />
         <div className={css.info}>
-          {intro && <div className={css.intro}>{intro}</div>}
+          {/* 左下 HUD：热度 / 剧名 / 标签 / 热评（结构对齐旧客户端，位置后续再调） */}
+          <div className={css.hudLeft}>
+            {typeof detail?.heat === 'number' && detail.heat > 0 && (
+              <button
+                type="button"
+                className={css.hudHeat}
+                onClick={() => openHudTab('eps')}
+                aria-label="查看选集"
+              >
+                <span className={css.hudHeatIc}>🏆</span>
+                热播榜 · {fmtHud(detail.heat)}热度
+              </button>
+            )}
+
+            <div className={css.hudTitleRow}>
+              <button
+                type="button"
+                className={css.hudTitle}
+                onClick={() => openHudTab('intro')}
+                aria-label="查看简介"
+              >
+                {title}
+              </button>
+            </div>
+
+            {hudTags.length > 0 && (
+              <div className={css.hudMeta}>
+                {hudTags.map((t) => (
+                  <span key={t} className={css.hudTag}>
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* 固定热评槽位：切集加载/无热评时也保留高度，避免底部信息整体上下抖动 */}
+            <div className={css.hudHotSlot}>
+              {hotCmt && (
+                <button
+                  type="button"
+                  className={css.hudHot}
+                  onClick={() => openHudTab('comments')}
+                  aria-label="查看评论"
+                >
+                  <span className={css.hudHotTag}>热评</span>
+                  <span className={css.hudHotText}>
+                    <EmojiText text={hotCmt.text} />
+                  </span>
+                  <span className={css.hudHotLike}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 20.8c-.4 0-.8-.1-1.1-.4C6.3 16.7 3.2 13.7 3.2 10.2A5.3 5.3 0 0 1 12 6.3a5.3 5.3 0 0 1 8.8 3.9c0 3.5-3.1 6.5-7.7 10.2-.3.3-.7.4-1.1.4z" />
+                    </svg>
+                    {fmtHud(hotCmt.likes)}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 右下 HUD 互动按钮：相对信息区右下角定位，与左下信息同一安全带；
+              任意弹出面板/选集抽屉打开时隐藏，避免与向上弹出的菜单重叠 */}
+          <div
+            className={`${css.hudSide} ${
+              controlsOn &&
+              !clean &&
+              !showEps &&
+              !showQuality &&
+              !showRate &&
+              !showDmSet &&
+              !showPlaySet
+                ? ''
+                : css.fadeOut
+            }`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={`${css.hudBtn} ${favOn ? css.hudOn : ''}`}
+              onClick={() => void toggleFav()}
+              aria-label="收藏"
+              aria-pressed={favOn}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3.9c.3 0 .5.2.7.5l2.2 4.6 5 .8c.7.1 1 .9.5 1.4l-3.6 3.6.9 5c.1.7-.6 1.2-1.2.9L12 18.3l-4.5 2.4c-.6.3-1.3-.2-1.2-.9l.9-5-3.6-3.6c-.5-.5-.2-1.3.5-1.4l5-.8 2.2-4.6c.2-.3.4-.5.7-.5z" />
+              </svg>
+              <em>{fmtHud(detail?.follow_count)}</em>
+            </button>
+
+            <button
+              type="button"
+              className={`${css.hudBtn} ${showEps && sideTab === 'comments' ? css.hudOn : ''}`}
+              onClick={() => openHudTab('comments')}
+              aria-label="评论"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M12 4.4a7.9 7.9 0 0 1 0 15.8 8.3 8.3 0 0 1-2.6-.4l-3.6.9a.7.7 0 0 1-.9-.9l.9-3.4A7.9 7.9 0 0 1 12 4.4zm-3.65 7.35a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z"
+                />
+              </svg>
+              <em>{fmtHud(hudCmt)}</em>
+            </button>
+
+            <button
+              type="button"
+              className={`${css.hudBtn} ${liked ? css.hudOn : ''}`}
+              onClick={toggleLike}
+              aria-label="点赞"
+              aria-pressed={liked}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20.8c-.4 0-.8-.1-1.1-.4C6.3 16.7 3.2 13.7 3.2 10.2A5.3 5.3 0 0 1 12 6.3a5.3 5.3 0 0 1 8.8 3.9c0 3.5-3.1 6.5-7.7 10.2-.3.3-.7.4-1.1.4z" />
+              </svg>
+              <em>{fmtHud((likeBase || 0) + (liked ? 1 : 0))}</em>
+            </button>
+
+            <button
+              type="button"
+              className={`${css.hudBtn} ${showEps && sideTab === 'eps' ? css.hudOn : ''}`}
+              onClick={() => {
+                openHudTab('eps')
+                focusCurrentEp()
+              }}
+              aria-label="选集"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3.8" y="5.2" width="2.8" height="2.8" rx="0.8" />
+                <rect x="9.2" y="5.85" width="11.2" height="1.5" rx="0.75" />
+                <rect x="3.8" y="10.6" width="2.8" height="2.8" rx="0.8" />
+                <rect x="9.2" y="11.25" width="11.2" height="1.5" rx="0.75" />
+                <rect x="3.8" y="16" width="2.8" height="2.8" rx="0.8" />
+                <rect x="9.2" y="16.65" width="11.2" height="1.5" rx="0.75" />
+              </svg>
+              <em>选集</em>
+            </button>
+          </div>
         </div>
 
         <div className={css.controls}>
@@ -1108,8 +1720,8 @@ export function PlayPage() {
                 {fmtClock(seekLabel)}<i>/</i>{fmtClock(duration)}
               </span>
 
-              {/* 发弹幕：输入框常驻在左侧，回车发送 */}
-              <div className={css.dmField}>
+              {/* 发弹幕：输入框常驻在左侧，回车发送；笑脸打开字节表情面板 */}
+              <div className={css.dmField} ref={dmFieldRef} onPointerDown={(e) => e.stopPropagation()}>
                 <svg className={css.dmFieldIcon} viewBox="0 0 24 24" width="15" height="15">
                   <path
                     d="M4 5.5h16v10H9.5L5.5 19v-3.5H4z"
@@ -1120,6 +1732,7 @@ export function PlayPage() {
                   />
                 </svg>
                 <input
+                  ref={dmInputRef}
                   className={css.dmInput}
                   value={dmText}
                   maxLength={60}
@@ -1136,11 +1749,28 @@ export function PlayPage() {
                       e.preventDefault()
                       void submitDm()
                     } else if (e.key === 'Escape') {
+                      setShowDmEmoji(false)
                       e.currentTarget.blur()
                     }
                   }}
                   onPointerDown={(e) => e.stopPropagation()}
                 />
+                <button
+                  type="button"
+                  className={`${css.dmEmojiBtn} ${showDmEmoji ? css.dmEmojiBtnOn : ''}`}
+                  aria-label="插入表情"
+                  aria-pressed={showDmEmoji}
+                  onClick={() => {
+                    setShowDmEmoji((v) => !v)
+                    pokeControls()
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.6" />
+                    <path d="M8.5 13.6c.9 1.5 2 2.3 3.5 2.3s2.6-.8 3.5-2.3" />
+                    <path d="M9.3 9.7h.01M14.7 9.7h.01" />
+                  </svg>
+                </button>
                 <button
                   className={css.dmSend}
                   disabled={!dmText.trim() || dmSending}
@@ -1148,6 +1778,34 @@ export function PlayPage() {
                 >
                   {dmSending ? '…' : '发送'}
                 </button>
+
+                {showDmEmoji && (
+                  <div className={css.dmEmojiPop}>
+                    <div className={css.dmEmojiGrid}>
+                      {Object.keys(emojiPics).length === 0 && (
+                        <div className={css.dmEmojiEmpty}>表情加载中…</div>
+                      )}
+                      {Object.keys(emojiPics).map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className={css.dmEmojiItem}
+                          title={name}
+                          aria-label={name}
+                          onClick={() => insertDmEmoji(name)}
+                        >
+                          <img src={emojiPics[name]} alt={name} draggable={false} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {!showDmEmoji && /\[[^\[\]]{1,10}\]/.test(dmText) && (
+                  <div className={css.dmEmPreview}>
+                    <EmojiText text={dmText} />
+                  </div>
+                )}
               </div>
 
               <div className={css.menuWrap}>
@@ -1384,30 +2042,6 @@ export function PlayPage() {
               </div>
 
               <button
-                className={`${css.textBtn} ${autoNext ? css.textBtnOn : ''}`}
-                onClick={toggleAutoNext}
-                aria-pressed={autoNext}
-                title="自动连播下一集"
-              >
-                连播
-              </button>
-
-              <button
-                className={`${css.textBtn} ${showEps ? css.textBtnOn : ''}`}
-                onClick={() => {
-                  setShowEps((v) => !v)
-                  setShowQuality(false)
-                  setShowRate(false)
-                  focusCurrentEp()
-                  pokeControls()
-                }}
-                aria-pressed={showEps}
-                title={showEps ? '收起选集面板' : '展开选集面板'}
-              >
-                选集{eps.length ? ` ${eps.length}` : ''}
-              </button>
-
-              <button
                 className={css.textBtn}
                 onClick={() => {
                   setClean(true)
@@ -1454,6 +2088,68 @@ export function PlayPage() {
                         <i />
                       </button>
                     </div>
+
+                    <div className={`${css.dmSlider} ${css.psChipsRow}`}>
+                      <span>竖屏模式</span>
+                      <div className={css.psChips}>
+                        <button
+                          type="button"
+                          className={`${css.psChip} ${!autoPortrait ? css.psChipOn : ''}`}
+                          onClick={() => choosePortraitMode(false)}
+                        >
+                          手动
+                        </button>
+                        <button
+                          type="button"
+                          className={`${css.psChip} ${autoPortrait ? css.psChipOn : ''}`}
+                          onClick={() => choosePortraitMode(true)}
+                        >
+                          自动
+                        </button>
+                      </div>
+                    </div>
+                    <div className={css.dmMenuHint}>
+                      手动时点右上角手机按钮切换；自动模式下竖屏视频自动收窄窗口。横屏视频不可用。
+                    </div>
+
+                    <div className={css.dmSwitchRow}>
+                      <span>离开页面时小窗续播</span>
+                      <button
+                        type="button"
+                        className={`${css.dmSw} ${bgSession.enabled ? css.dmSwOn : ''}`}
+                        onClick={() => setBgPlayEnabled(!bgSession.enabled)}
+                        aria-pressed={bgSession.enabled}
+                        aria-label="离开页面时小窗续播"
+                      >
+                        <i />
+                      </button>
+                    </div>
+                    {bgSession.enabled && (
+                      <>
+                        <div className={`${css.dmSlider} ${css.psChipsRow}`}>
+                          <span>离开方式</span>
+                          <div className={css.psChips}>
+                            <button
+                              type="button"
+                              className={`${css.psChip} ${bgSession.mode === 'watch' ? css.psChipOn : ''}`}
+                              onClick={() => setLeaveMode('watch')}
+                            >
+                              边逛边看
+                            </button>
+                            <button
+                              type="button"
+                              className={`${css.psChip} ${bgSession.mode === 'resume' ? css.psChipOn : ''}`}
+                              onClick={() => setLeaveMode('resume')}
+                            >
+                              暂存进度
+                            </button>
+                          </div>
+                        </div>
+                        <div className={css.dmMenuHint}>
+                          边逛边看：返回或切到其他页面时保留可拖动的播放小窗；暂存进度：保存当前位置并生成一张恢复卡片，点击回到本集续播。小窗上的 × 才会结束播放。
+                        </div>
+                      </>
+                    )}
 
                     <label className={css.dmSlider}>
                       <span>倍速<em>{rate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
@@ -1592,6 +2288,7 @@ export function PlayPage() {
 
       {/* 右：抽屉式面板（默认打开，可关闭；关闭后播放卡自动铺满） */}
       <div className={`${css.sideDrawer} ${showEps && !clean ? css.sideDrawerOpen : ''}`}>
+       <div className={css.sidePad}>
         <PlaySidePanel
           title={title}
           total={eps.length}
@@ -1605,7 +2302,11 @@ export function PlayPage() {
           onSeek={seekTo}
           onPick={goEp}
           onClose={() => setShowEps(false)}
+          tab={sideTab}
+          onTabChange={setSideTab}
+          onEpisodeCount={setHudCmt}
         />
+       </div>
       </div>
     </div>
   )

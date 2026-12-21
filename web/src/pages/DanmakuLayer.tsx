@@ -34,11 +34,13 @@ type Props = {
   laneCap?: number
 }
 
-/** 竖屏视频在宽播放器里会左右留黑边，弹幕只在画面矩形里飞 */
+/** 视频在容器内 contain 后的真实画面矩形（含居中偏移），弹幕只在画面里飞 */
 function fitRect(boxW: number, boxH: number, vw: number, vh: number) {
-  if (!boxW || !boxH || !vw || !vh) return { w: boxW, h: boxH }
+  if (!boxW || !boxH || !vw || !vh) return { w: boxW, h: boxH, x: 0, y: 0 }
   const scale = Math.min(boxW / vw, boxH / vh)
-  return { w: Math.round(vw * scale), h: Math.round(vh * scale) }
+  const w = Math.round(vw * scale)
+  const h = Math.round(vh * scale)
+  return { w, h, x: Math.round((boxW - w) / 2), y: Math.round((boxH - h) / 2) }
 }
 
 export function DanmakuLayer({
@@ -147,6 +149,7 @@ export function DanmakuLayer({
         className={css.area}
         ref={areaRef}
         style={{
+          top: `${(area.y || 0) + 4}px`,
           width: area.w || '100%',
           height: area.h || '100%',
           maxHeight: `${Math.max(laneCount, 1) * laneH}px`,

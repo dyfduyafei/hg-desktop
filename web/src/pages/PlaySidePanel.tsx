@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, img, type CommentItem, type DanmakuItem, type Episode, type SeriesDetail } from '../api'
 import { EmojiText } from '../app/emoji'
+import { loadDuration, loadPosition } from '../app/playback'
 import css from './PlaySidePanel.module.css'
 
-type Tab = 'eps' | 'intro' | 'comments' | 'danmaku'
+export type Tab = 'eps' | 'intro' | 'comments' | 'danmaku'
 type CommentScope = 'ep' | 'series'
 
 /** 选集分组：与参考客户端一致，每组 30 集 */
 const GROUP_SIZE = 30
+
+/** Tab 数量紧凑格式：过万显示 x.x万、过亿显示 x.x亿 */
+function fmtCount(n: number): string {
+  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, '')}亿`
+  if (n >= 10_000) return `${(n / 10_000).toFixed(1).replace(/\.0$/, '')}万`
+  return String(n)
+}
 
 type Props = {
   title: string
@@ -23,6 +31,13 @@ type Props = {
   onSeek: (sec: number) => void
   onPick: (index: number) => void
   onClose: () => void
+  /** 受控当前 tab：供播放页 HUD 按钮直接切到评论 / 选集 */
+  tab: Tab
+  onTabChange: (tab: Tab) => void
+  /** 剧级评论总数回传（面板“本剧”页签使用）。 */
+  onSeriesCount?: (count: number | null) => void
+  /** 当前集评论总数回传，用于播放页 HUD 评论按钮。 */
+  onEpisodeCount?: (count: number | null) => void
 }
 
 export function PlaySidePanel({
@@ -38,9 +53,14 @@ export function PlaySidePanel({
   onSeek,
   onPick,
   onClose,
+  tab,
+  onTabChange,
+  onSeriesCount,
+  onEpisodeCount,
 }: Props) {
-  const [tab, setTab] = useState<Tab>('eps')
   const [group, setGroup] = useState(0)
+  const [epCommentCount, setEpCommentCount] = useState<number | null>(null)
+  const [seriesCommentCount, setSeriesCommentCount] = useState<number | null>(null)
 
   const groupCount = Math.max(1, Math.ceil(eps.length / GROUP_SIZE))
   const safeGroup = Math.min(group, groupCount - 1)
@@ -52,11 +72,64 @@ export function PlaySidePanel({
     setGroup(Math.floor(idx / GROUP_SIZE))
   }, [idx])
 
-  const tabs: { key: Tab; label: string }[] = [
+  // 评论数量：Tab 与面板「本集 / 本剧」共用，各取 count=1 的 total。
+  // 评论列表与翻页由 CommentsView 自行加载，互不影响。
+  useEffect(() => {
+    if (!seriesId) {
+      setEpCommentCount(null)
+      setSeriesCommentCount(null)
+      onEpisodeCount?.(null)
+      onSeriesCount?.(null)
+      return
+    }
+    let alive = true
+    setEpCommentCount(null)
+    setSeriesCommentCount(null)
+    onEpisodeCount?.(null)
+    const toCount = (p: { total?: number }) =>
+      typeof p.total === 'number' ? p.total : null
+    api
+      .comments(seriesId, '', 1)
+      .then((p) => {
+        if (!alive) return
+        const n = toCount(p)
+        setSeriesCommentCount(n)
+        onSeriesCount?.(n)
+      })
+      .catch(() => {
+        if (alive) setSeriesCommentCount(null)
+      })
+    if (episodeId) {
+      api
+        .episodeComments(seriesId, episodeId, '', 1)
+        .then((p) => {
+          if (!alive) return
+          const n = toCount(p)
+          setEpCommentCount(n)
+          onEpisodeCount?.(n)
+        })
+        .catch(() => {
+          if (!alive) return
+          setEpCommentCount(null)
+          onEpisodeCount?.(null)
+        })
+    } else {
+      onEpisodeCount?.(null)
+    }
+    return () => {
+      alive = false
+    }
+  }, [seriesId, episodeId, onEpisodeCount, onSeriesCount])
+
+  const tabs: { key: Tab; label: string; count?: number | null }[] = [
     { key: 'eps', label: '选集' },
     { key: 'intro', label: '简介' },
-    { key: 'comments', label: '评论' },
-    { key: 'danmaku', label: '弹幕' },
+    {
+      key: 'comments',
+      label: '评论',
+      count: episodeId ? epCommentCount : seriesCommentCount,
+    },
+    { key: 'danmaku', label: '弹幕', count: danmaku.length },
   ]
 
   return (
@@ -85,9 +158,12 @@ export function PlaySidePanel({
           <button
             key={t.key}
             className={`${css.tab} ${tab === t.key ? css.tabOn : ''}`}
-            onClick={() => setTab(t.key)}
+            onClick={() => onTabChange(t.key)}
           >
             {t.label}
+            {typeof t.count === 'number' && t.count > 0 && (
+              <span className={css.tabNum}>{fmtCount(t.count)}</span>
+            )}
           </button>
         ))}
       </div>
@@ -118,6 +194,11 @@ export function PlaySidePanel({
                 // 全局下标：分组偏移 + 组内位置
                 const globalIndex = start + i
                 const active = globalIndex === idx
+                const pos = loadPosition(e.id)
+                const dur = loadDuration(e.id)
+                const rawPct = pos > 0 && dur > 0 ? (pos / dur) * 100 : 0
+                const pct = rawPct > 0.5 ? Math.min(100, rawPct) : 0
+                const done = rawPct >= 95
                 return (
                   <button
                     key={e.id}
@@ -127,6 +208,14 @@ export function PlaySidePanel({
                     title={e.title || `第${e.number}集`}
                   >
                     {e.number}
+                    {pct > 0 && (
+                      <i
+                        className={
+                          done ? `${css.epProg} ${css.epProgDone}` : css.epProg
+                        }
+                        style={{ width: `${pct}%` }}
+                      />
+                    )}
                   </button>
                 )
               })}
@@ -143,9 +232,12 @@ export function PlaySidePanel({
 
         {tab === 'comments' && (
           <CommentsView
+            key={episodeId || `series-${seriesId}`}
             seriesId={seriesId}
             episodeId={episodeId}
             episodeNumber={eps[idx]?.number}
+            epCount={epCommentCount}
+            seriesCount={seriesCommentCount}
           />
         )}
 
@@ -266,15 +358,18 @@ function CommentsView({
   seriesId,
   episodeId,
   episodeNumber,
+  epCount,
+  seriesCount,
 }: {
   seriesId: string
   episodeId?: string
   episodeNumber?: number
+  epCount?: number | null
+  seriesCount?: number | null
 }) {
   const canEpisode = Boolean(episodeId)
   const [scope, setScope] = useState<CommentScope>(canEpisode ? 'ep' : 'series')
   const [items, setItems] = useState<CommentItem[]>([])
-  const [total, setTotal] = useState(0)
   const [cursor, setCursor] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -300,7 +395,6 @@ function CommentsView({
           : await api.comments(seriesId, '', 20)
       if (rid !== reqId.current) return
       setItems(page.items ?? [])
-      setTotal(page.total ?? 0)
       setCursor(page.cursor ?? '')
       setHasMore(Boolean(page.has_more))
       if (page.unavailable) setError(page.reason || '评论暂时取不到')
@@ -350,14 +444,19 @@ function CommentsView({
             onClick={() => setScope('ep')}
           >
             本集{episodeNumber ? ` ${episodeNumber}` : ''}
+            {epCount != null && epCount > 0 && (
+              <span className={css.pillNum}>{fmtCount(epCount)}</span>
+            )}
           </button>
           <button
             className={`${css.pill} ${scope === 'series' ? css.pillOn : ''}`}
             onClick={() => setScope('series')}
           >
             本剧
+            {seriesCount != null && seriesCount > 0 && (
+              <span className={css.pillNum}>{fmtCount(seriesCount)}</span>
+            )}
           </button>
-          {total > 0 && <span className={css.cmCount}>{total} 条</span>}
         </div>
       )}
 

@@ -3,16 +3,19 @@ import { accountApi } from '../api'
 import { useAccount } from '../app/accountStore'
 import css from './LoginSheet.module.css'
 
-type Phase = 'loading' | 'wait' | 'scan' | 'confirm' | 'dead' | 'error'
+type Phase = 'loading' | 'wait' | 'scan' | 'confirming' | 'confirm' | 'dead' | 'error'
 
 const HINT: Record<Phase, string> = {
   loading: '正在取二维码…',
   wait: '打开红果 / 抖音 App，用「扫一扫」扫这张码',
   scan: '已扫描，请在手机上确认登录',
+  confirming: '手机已确认，正在完成登录…',
   confirm: '登录成功',
   dead: '二维码已过期，点一下换新的',
   error: '二维码没取到，点一下重试',
 }
+
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
 /**
  * 二维码画到 canvas 上：自动裁掉图片自带的大片白边，只留一点安静区，
@@ -101,6 +104,11 @@ export function LoginSheet() {
 
   const pollRef = useRef<number | null>(null)
   const tokenRef = useRef('')
+  // 同一时刻只允许一个扫码轮询请求（后端是长轮询，避免并发请求把
+  // “已确认 / 已过期”等乱序状态互相覆盖）
+  const checkingRef = useRef(false)
+  // finish 幂等：成功回调与账号兜底可能同时命中，只收尾一次
+  const doneRef = useRef(false)
 
   const stopPoll = () => {
     if (pollRef.current) {
@@ -120,6 +128,8 @@ export function LoginSheet() {
   }
 
   const finish = useCallback(async () => {
+    if (doneRef.current) return
+    doneRef.current = true
     stopPoll()
     setPhase('confirm')
     await refresh()
@@ -129,6 +139,8 @@ export function LoginSheet() {
 
   const loadQR = useCallback(async () => {
     stopPoll()
+    doneRef.current = false
+    checkingRef.current = false
     setPhase('loading')
     setTip('')
     setNeedCore(false)
@@ -146,9 +158,12 @@ export function LoginSheet() {
 
       pollRef.current = window.setInterval(async () => {
         const t = tokenRef.current
-        if (!t) return
+        if (!t || checkingRef.current || doneRef.current) return
+        checkingRef.current = true
         try {
           const s = await accountApi.qrCheck(t)
+          // 等待期间可能已经换码 / 关闭弹窗，旧请求的状态一律丢弃
+          if (tokenRef.current !== t || doneRef.current) return
           if (s.ok && s.logged_in) {
             await finish()
             return
@@ -171,22 +186,27 @@ export function LoginSheet() {
               void loadQR()
             }
           } else if (st === 'expired' || st === '5') {
-            // 手机可能已经确认成功，只是状态回传慢了：先核对账号，再给 8 次兜底机会
+            // 手机确认后上游可能先回 expired，而登录态还在后端换取/落盘。
+            // 先停掉扫码状态轮询，进入“确认中”宽限，只按账号态判定，不立刻弹“已过期”。
+            stopPoll()
+            const cur = tokenRef.current
             if (await checkLogged()) {
-              await finish()
+              if (tokenRef.current === cur) await finish()
               return
             }
-            stopPoll()
-            setPhase('dead')
-            const cur = tokenRef.current
-            for (let i = 0; i < 8; i += 1) {
-              await new Promise((r) => window.setTimeout(r, 2500))
-              if (tokenRef.current !== cur) return
+            if (tokenRef.current !== cur || doneRef.current) return
+            setPhase('confirming')
+            const started = Date.now()
+            const GRACE_MS = 30000
+            while (Date.now() - started < GRACE_MS) {
+              await sleep(2000)
+              if (tokenRef.current !== cur || doneRef.current) return
               if (await checkLogged()) {
-                await finish()
+                if (tokenRef.current === cur) await finish()
                 return
               }
             }
+            if (tokenRef.current === cur && !doneRef.current) setPhase('dead')
           } else if (st === 'cancel' || st === 'cancelled' || st === 'canceled' || st === '6') {
             stopPoll()
             setPhase('dead')
@@ -194,6 +214,8 @@ export function LoginSheet() {
           }
         } catch {
           /* 单次轮询失败忽略，下一轮继续 */
+        } finally {
+          checkingRef.current = false
         }
       }, 2000)
     } catch (err) {
@@ -214,6 +236,8 @@ export function LoginSheet() {
     if (!open) {
       stopPoll()
       tokenRef.current = ''
+      doneRef.current = false
+      checkingRef.current = false
       setQr('')
       setTip('')
       setPhase('loading')

@@ -11,19 +11,32 @@
   padding: 10px var(--content-pad-x) 32px var(--content-pad-l);
 }
 
+/* 默认融入画布，悬停才浮白底（与剧集详情页一致） */
+/* 内容流左上角返回：与播放器同一枚 chevron，透明热区，悬停淡灰圆底 */
 .back {
-  width: 30px;
-  height: 30px;
-  margin-bottom: 10px;
-  border-radius: 15px;
-  font-size: 18px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 0 10px -4px;
+  padding: 0;
+  border-radius: 8px;
   color: var(--text-2);
-  background: var(--bg-sunken);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 .back:hover {
   color: var(--text);
   background: var(--bg-hover);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.back:active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .state {

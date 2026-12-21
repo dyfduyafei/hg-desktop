@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
+import { PosterGridSkeleton } from '../components/PosterGridSkeleton'
 import { toggleReserve, useReserved } from '../app/reserveStore'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
@@ -264,6 +265,8 @@ export function NewPage() {
           </div>
         )}
 
+        {busy && items.length === 0 && !error && <PosterGridSkeleton />}
+
         {items.length > 0 && (
           <div className={base.grid}>
             {items.map((it, i) => {
@@ -301,7 +304,7 @@ export function NewPage() {
           </div>
         )}
 
-        {busy && <p className={base.more}>加载中…</p>}
+        {busy && items.length > 0 && <p className={base.more}>加载中…</p>}
         {!busy && !error && items.length === 0 && <p className={base.more}>还没有内容</p>}
         {!busy && items.length > 0 && (
           <p className={base.more}>

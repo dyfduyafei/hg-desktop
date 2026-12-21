@@ -1,7 +1,7 @@
 {
   "name": "hg-desktop-web",
   "private": true,
-  "version": "0.1.7",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "artplayer": "^5.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

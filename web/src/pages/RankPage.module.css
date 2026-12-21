@@ -4,7 +4,8 @@
   align-items: center;
   gap: 18px;
   padding: 14px var(--content-pad-x) 12px var(--content-pad-l);
-  border-bottom: 1px solid var(--line);
+  /* 画布模式下去掉标题/筛选行下方的通栏分隔线（保留 1px 透明占位，避免内容位移） */
+  border-bottom: 1px solid transparent;
 }
 
 .contents {
@@ -396,4 +397,95 @@
 .foot {
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* ===== 首次/切榜加载骨架：与真实胶囊、榜单行同构，避免左右大片空白 ===== */
+.sk {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-sunken) 25%,
+    var(--bg-hover) 37%,
+    var(--bg-sunken) 63%
+  );
+  background-size: 400% 100%;
+  animation: rankShimmer 1.35s ease infinite;
+}
+@keyframes rankShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+/* 顶部类型胶囊（对齐 .cTab 高度） */
+.skCTab {
+  flex: 0 0 auto;
+  height: 31px;
+  border-radius: 15px;
+}
+
+/* 左侧榜单胶囊（对齐 .board 行高与间距） */
+.skBoard {
+  flex: 0 0 auto;
+  height: 34px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+}
+
+/* 榜单行：左封面 + 右文本条（对齐 .row / .poster / .info） */
+.skRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.skPoster {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 132px;
+  border-radius: 10px;
+}
+.skInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-top: 5px;
+}
+.skTitle {
+  height: 16px;
+  width: 38%;
+  max-width: 260px;
+}
+.skMeta {
+  height: 12px;
+  width: 26%;
+  max-width: 180px;
+}
+.skHot {
+  height: 12px;
+  width: 56%;
+  max-width: 420px;
+}
+.skChips {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+.skChip {
+  height: 20px;
+  width: 52px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
 }

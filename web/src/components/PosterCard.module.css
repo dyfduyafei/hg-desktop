@@ -175,24 +175,26 @@
   background: linear-gradient(to top, rgba(0, 0, 0, 0.42), transparent);
 }
 
-/* 历史进度：封面底部一条 3px 轨道，已看部分主题色（旧工程 mineHistTrack） */
+/* 历史进度：封面底部一条 4px 轨道，已看部分主题色（旧工程 mineHistTrack）。
+   z-index 高于底部渐变遮罩，避免被压暗；极小比例给最小宽度保证「看过」可感知。 */
 .track {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 3px;
-  z-index: 1;
+  height: 4px;
+  z-index: 3;
   overflow: hidden;
   pointer-events: none;
-  background: rgba(255, 255, 255, 0.32);
+  background: rgba(0, 0, 0, 0.38);
 }
 .bar {
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 3px;
-  border-radius: 0 2px 2px 0;
+  height: 4px;
+  min-width: 8px;
+  border-radius: 0 3px 3px 0;
   background: var(--accent);
 }
 

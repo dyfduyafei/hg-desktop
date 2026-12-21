@@ -1,0 +1,54 @@
+.wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 22px 0 8px;
+  font-size: 12px;
+  color: var(--text-3, rgba(255, 255, 255, 0.45));
+}
+
+.end {
+  margin: 0;
+  padding: 22px 0 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-3, rgba(255, 255, 255, 0.35));
+}
+
+.errText {
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+}
+
+.retryBtn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.retryBtn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sentinel {
+  height: 24px;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #fe2c55;
+  animation: il-spin 0.7s linear infinite;
+}
+
+@keyframes il-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

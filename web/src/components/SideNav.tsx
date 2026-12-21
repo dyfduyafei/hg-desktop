@@ -1,7 +1,8 @@
 import { Icon } from './Icon'
-import { MAIN_NAV, type NavItem } from '../app/nav'
+import { type NavItem } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
 import { useNavStore } from '../app/navStore'
+import { selectVisibleNav, useNavConfig } from '../app/navConfig'
 import css from './SideNav.module.css'
 
 /** 路由前缀 -> 缓存分组（重复点击当前导航时发刷新信号） */
@@ -11,19 +12,12 @@ function groupOf(path: string): string {
   return head ?? 'home'
 }
 
-/** 导航顺序：历史 / 下载在前，其后为内容频道（纯图标列，无头像与分组标题） */
-const ORDER = [
-  '/mine/history',
-  '/downloads',
-  '/discover',
-  '/find',
-  '/rank',
-  '/new',
-]
-
 export function SideNav({ immersive = false }: { immersive?: boolean }) {
   const route = useRoute()
   const bump = useNavStore((s) => s.bump)
+  const order = useNavConfig((s) => s.order)
+  const hidden = useNavConfig((s) => s.hidden)
+  const items = selectVisibleNav(order, hidden)
 
   const isActive = (item: NavItem) => {
     if (item.to === '/mine/history') {
@@ -43,9 +37,7 @@ export function SideNav({ immersive = false }: { immersive?: boolean }) {
       {immersive && <span className={css.edge} aria-hidden />}
       <aside className={`${css.rail} ${immersive ? css.railImmersive : ''}`}>
         <nav className={css.list}>
-        {ORDER.map((to) => {
-          const item = MAIN_NAV.find((n) => n.to === to)
-          if (!item) return null
+        {items.map((item) => {
           const active = isActive(item)
           return (
             <button

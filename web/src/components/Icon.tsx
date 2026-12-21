@@ -23,12 +23,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   find: (
     <>
-      <path d="M4 6h9M17 6h3" />
-      <circle cx="15" cy="6" r="2" />
-      <path d="M4 12h3M11 12h9" />
-      <circle cx="9" cy="12" r="2" />
-      <path d="M4 18h11M19 18h1" />
-      <circle cx="17" cy="18" r="2" />
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-4.3-4.3" />
     </>
   ),
   rank: (
