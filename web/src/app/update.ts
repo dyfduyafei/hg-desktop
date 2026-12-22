@@ -54,8 +54,9 @@ export const autoCheckOn = () => localStorage.getItem(AUTO_CHECK_KEY) !== '0'
 export const setAutoCheck = (v: boolean) => localStorage.setItem(AUTO_CHECK_KEY, v ? '1' : '0')
 
 /** 发现新版本后的提醒方式：自动弹窗，或只在标题栏显示入口。 */
+/** 默认只在标题栏提示，不打断当前操作；想要弹窗的用户可在设置里改。 */
 export const getUpdatePromptMode = (): UpdatePromptMode =>
-  localStorage.getItem(PROMPT_MODE_KEY) === 'badge' ? 'badge' : 'dialog'
+  localStorage.getItem(PROMPT_MODE_KEY) === 'dialog' ? 'dialog' : 'badge'
 
 export const setUpdatePromptMode = (mode: UpdatePromptMode) =>
   localStorage.setItem(PROMPT_MODE_KEY, mode)

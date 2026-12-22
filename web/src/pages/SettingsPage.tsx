@@ -29,6 +29,7 @@ import { loadMutedDefault, saveMutedDefault } from '../app/playback'
 import { getReleaseNotes } from '../app/changelog'
 import { Icon } from '../components/Icon'
 import { cacheApi, dlApi, type CacheInfo } from '../api'
+import appIcon from '../assets/app-icon.png'
 import { useDlCfg } from '../app/dlStore'
 import {
   BUILD_VERSION,
@@ -647,16 +648,19 @@ function AboutGroup() {
       <div className={css.groupTitle}>关于</div>
       <div className={css.group}>
         <div className={css.row}>
-          <div style={{ minWidth: 0 }}>
-            <div className={`${css.rowTitle} ${css.verRow}`}>
-              <span>HG Desktop</span>
-              <span className={css.verPill}>v{BUILD_VERSION}</span>
-              <span className={css.updState}>{stateText}</span>
+          <div className={css.aboutMain}>
+            <img className={css.aboutIcon} src={appIcon} alt="" draggable={false} />
+            <div style={{ minWidth: 0 }}>
+              <div className={`${css.rowTitle} ${css.verRow}`}>
+                <span>HG Desktop</span>
+                <span className={css.verPill}>v{BUILD_VERSION}</span>
+                <span className={css.updState}>{stateText}</span>
+              </div>
+              {err || upd.status === 'error' ? (
+                <div className={`${css.rowSub} ${css.updErr}`}>{err || '更新失败，请在弹窗中重试'}</div>
+              ) : null}
+              {progressText ? <div className={css.rowSub}>{progressText}</div> : null}
             </div>
-            {err || upd.status === 'error' ? (
-              <div className={`${css.rowSub} ${css.updErr}`}>{err || '更新失败，请在弹窗中重试'}</div>
-            ) : null}
-            {progressText ? <div className={css.rowSub}>{progressText}</div> : null}
           </div>
           <div className={css.updActs}>
             <button className={css.updLogLink} onClick={() => setLogOpen(true)}>

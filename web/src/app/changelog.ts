@@ -79,6 +79,27 @@ const notes0111: ReleaseNote[] = [
 const notes0112Full: ReleaseNote[] = [...notes0112, ...notes0111]
 
 export const RELEASE_CHANGELOG: Record<string, ReleaseNote[]> = {
+  '1.0.5': [
+    {
+      title: '设置·关于',
+      items: [
+        '「关于」行左侧新增应用图标，与应用名、版本号组成一行信息块。',
+        '版本号胶囊改用主题强调色文字与淡色底，和右侧操作按钮区分更清晰。',
+      ],
+    },
+    {
+      title: '更新',
+      items: [
+        '「发现新版本时」默认改为在标题栏提示，不再自动弹窗打断播放；想要弹窗可在设置中改回。',
+      ],
+    },
+    {
+      title: '修复',
+      items: [
+        '移除设置里的「复制内核诊断」入口：该按钮点击会导致窗口崩溃，内核日志仍照常写入本地 logs/core.log。',
+      ],
+    },
+  ],
   '1.0.4': [
     {
       title: '在线更新验证',
