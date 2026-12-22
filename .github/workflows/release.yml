@@ -1,7 +1,7 @@
 name: release
 
 # 打 tag（v0.1.5 / 0.1.5 都行）就出包并发布，客户端「检查更新」读的就是这次生成的 latest.json。
-# 产物名沿用旧工程：hg-desktop-<版本>-aarch64.{app.tar.gz,app.tar.gz.sig,dmg}
+# 产物：hg-desktop-<版本>-aarch64.{app.tar.gz,app.tar.gz.sig} + latest.json（不再打 DMG）
 on:
   push:
     tags:
@@ -60,7 +60,6 @@ jobs:
 
           cp "$BUNDLE/macos/HG Desktop.app.tar.gz" "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz"
           cp "$BUNDLE/macos/HG Desktop.app.tar.gz.sig" "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz.sig"
-          cp "$BUNDLE/dmg/HG Desktop_${VERSION}_aarch64.dmg" "$OUT/hg-desktop-$VERSION-aarch64.dmg"
 
           SIG=$(cat "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz.sig")
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz"
@@ -90,5 +89,4 @@ jobs:
             --generate-notes \
             "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz" \
             "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz.sig" \
-            "dist-release/$VERSION/hg-desktop-$VERSION-aarch64.dmg" \
             "dist-release/$VERSION/latest.json"
