@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
+import { UpdateProgressRing } from './UpdateProgressRing'
 import { getReleaseNotes } from '../app/changelog'
 import { BUILD_VERSION } from '../app/update'
 import {
-  checkForUpdate,
   dismissUpdateDialog,
   formatBytes,
   formatEta,
   formatSpeed,
-  startInstall,
+  restartDownloadedUpdate,
+  retryUpdateAction,
+  startBackgroundDownload,
   useUpdateDialog,
 } from '../app/updateDialogStore'
 
@@ -42,6 +44,8 @@ export default function UpdateDialog() {
 
   const closable =
     dlg.status === 'available' ||
+    dlg.status === 'downloading' ||
+    dlg.status === 'ready' ||
     dlg.status === 'latest' ||
     dlg.status === 'error' ||
     dlg.status === 'idle'
@@ -61,10 +65,23 @@ export default function UpdateDialog() {
   const progress = dlg.progress
   const percent = progress?.percent ?? 0
   const downloading = dlg.status === 'downloading'
+  const ready = dlg.status === 'ready'
   const installing = dlg.status === 'installing'
   const restarting = dlg.status === 'restarting'
-  const busy = downloading || installing || restarting
-  const indeterminate = downloading && (!progress?.total || progress.total <= 0)
+  const errorHint =
+    dlg.retryAction === 'restart'
+      ? '安装没有完成，已下载的更新包仍保留，可直接重试安装。'
+      : dlg.retryAction === 'download' || dlg.retryAction === 'install'
+        ? '请检查网络后重试；已下载的临时内容不会影响当前版本。'
+        : '请检查网络或更新地址后重新检查。'
+  const retryLabel =
+    dlg.retryAction === 'download'
+      ? '重新下载'
+      : dlg.retryAction === 'restart'
+        ? '重试安装'
+        : dlg.retryAction === 'check'
+          ? '重新检查'
+          : '重新下载'
 
   const title = (() => {
     switch (dlg.status) {
@@ -74,6 +91,8 @@ export default function UpdateDialog() {
         return `发现新版本 v${version ?? ''}`
       case 'downloading':
         return `正在下载 v${version ?? ''}`
+      case 'ready':
+        return '更新包已下载完成'
       case 'installing':
         return '正在安装更新'
       case 'restarting':
@@ -88,8 +107,14 @@ export default function UpdateDialog() {
   })()
 
   const subtitle = (() => {
-    if (dlg.status === 'available') return `当前 v${BUILD_VERSION} · 更新后自动重启`
-    if (downloading) return '下载完成后会自动安装并重启，请勿关闭应用'
+    if (dlg.demo && dlg.status === 'available') return '界面演示：不会真实下载或安装'
+    if (dlg.demo && downloading) return '模拟后台下载进度，不会写入或安装任何文件'
+    if (dlg.demo && ready) return '演示下载已完成；点击重启更新只会播放安装动画'
+    if (dlg.demo && installing) return '模拟安装阶段，不会替换应用文件'
+    if (dlg.demo && restarting) return '演示完成，弹窗将自动关闭'
+    if (dlg.status === 'available') return `当前 v${BUILD_VERSION} · 点击更新后后台下载，完成后再重启`
+    if (downloading) return '下载可在后台继续，完成后标题栏会出现重启入口'
+    if (ready) return '更新包已校验完成，重启应用后完成安装'
     if (installing) return '正在替换应用文件，完成后将自动重启'
     if (restarting) return '应用即将重新打开'
     if (dlg.status === 'latest') return `当前版本 v${BUILD_VERSION}`
@@ -97,7 +122,13 @@ export default function UpdateDialog() {
   })()
 
   return (
-    <div className="hgUpdMask" role="presentation">
+    <div
+      className="hgUpdMask"
+      role="presentation"
+      onClick={() => {
+        if (closable) dismissUpdateDialog()
+      }}
+    >
       <div
         className="hgUpdDlg"
         role="dialog"
@@ -141,42 +172,61 @@ export default function UpdateDialog() {
             <Notes version={version} remoteNotes={dlg.info?.notes} />
           ) : null}
 
-          {downloading || installing || restarting ? (
+          {ready ? (
+            <div className="hgUpdReadyBox">
+              <span className="hgUpdReadyIcon" aria-hidden>
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="m5 12.5 4.2 4.2L19 7"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <div className="hgUpdReadyText">
+                <b>下载完成，已通过校验</b>
+                <span>
+                  {progress?.total ? `${formatBytes(progress.total)} · ` : ''}
+                  重启应用后完成安装
+                </span>
+              </div>
+            </div>
+          ) : null}
+
+          {downloading ? (
+            <div className="hgUpdCircleProgress">
+              <UpdateProgressRing percent={percent} size={64} stroke={5}>
+                <b>{percent}%</b>
+              </UpdateProgressRing>
+              <div className="hgUpdCircleInfo">
+                <b>
+                  {progress && progress.total > 0
+                    ? `${formatBytes(progress.done)} / ${formatBytes(progress.total)}`
+                    : formatBytes(progress?.done ?? 0)}
+                </b>
+                <span>{formatSpeed(dlg.speedBps) || '正在下载更新包…'}</span>
+                <em>{formatEta(dlg.etaSec)}</em>
+              </div>
+            </div>
+          ) : null}
+
+          {installing || restarting ? (
             <div className="hgUpdProgressWrap">
               <div className="hgUpdBar">
-                <div
-                  className={`hgUpdFill${indeterminate ? ' hgUpdFillIndeterminate' : ''}`}
-                  style={{ width: indeterminate ? '38%' : `${Math.max(2, percent)}%` }}
-                />
+                <div className="hgUpdFill hgUpdFillIndeterminate" style={{ width: '38%' }} />
               </div>
 
               <div className="hgUpdProgressMeta">
-                <b>
-                  {installing
-                    ? '正在安装…'
-                    : restarting
-                      ? '即将重启…'
-                      : indeterminate
-                        ? '正在下载…'
-                        : `${percent}%`}
-                </b>
-                {downloading && progress ? (
-                  <span>
-                    {progress.total > 0
-                      ? `${formatBytes(progress.done)} / ${formatBytes(progress.total)}`
-                      : formatBytes(progress.done)}
-                    {formatSpeed(dlg.speedBps) ? ` · ${formatSpeed(dlg.speedBps)}` : ''}
-                  </span>
-                ) : null}
+                <b>{installing ? '正在安装…' : '即将重启…'}</b>
               </div>
 
-              {downloading ? (
-                <div className="hgUpdEta">{formatEta(dlg.etaSec)}</div>
-              ) : (
-                <div className="hgUpdEta">
-                  {installing ? '正在写入新版本，通常只需几秒' : '请稍候，应用会自动重新打开'}
-                </div>
-              )}
+              <div className="hgUpdEta">
+                {installing
+                  ? '正在写入新版本，通常只需几秒'
+                  : '请稍候，应用会自动重新打开'}
+              </div>
             </div>
           ) : null}
 
@@ -187,7 +237,7 @@ export default function UpdateDialog() {
           {dlg.status === 'error' ? (
             <div className="hgUpdError">
               <div className="hgUpdErrorText">{dlg.error || '更新失败，请稍后重试。'}</div>
-              <div className="hgUpdErrorHint">已下载的内容不会影响当前版本，可重新检查后再试。</div>
+              <div className="hgUpdErrorHint">{errorHint}</div>
             </div>
           ) : null}
         </div>
@@ -198,8 +248,36 @@ export default function UpdateDialog() {
               <button type="button" className="hgUpdBtn" onClick={dismissUpdateDialog}>
                 稍后再说
               </button>
-              <button type="button" className="hgUpdPrimary" onClick={() => void startInstall()}>
-                立即更新并重启
+              <button
+                type="button"
+                className="hgUpdPrimary"
+                onClick={() => void startBackgroundDownload()}
+              >
+                立即更新
+              </button>
+            </>
+          ) : null}
+
+          {downloading ? (
+            <>
+              <div className="hgUpdFootHint">下载会在标题栏继续显示</div>
+              <button type="button" className="hgUpdBtn" onClick={dismissUpdateDialog}>
+                收起
+              </button>
+            </>
+          ) : null}
+
+          {ready ? (
+            <>
+              <button type="button" className="hgUpdBtn" onClick={dismissUpdateDialog}>
+                稍后重启
+              </button>
+              <button
+                type="button"
+                className="hgUpdPrimary"
+                onClick={() => void restartDownloadedUpdate()}
+              >
+                重启更新
               </button>
             </>
           ) : null}
@@ -218,17 +296,14 @@ export default function UpdateDialog() {
               <button
                 type="button"
                 className="hgUpdPrimary"
-                onClick={() => {
-                  if (dlg.info?.available) void startInstall()
-                  else void checkForUpdate(true)
-                }}
+                onClick={() => retryUpdateAction()}
               >
-                {dlg.info?.available ? '重新下载' : '重新检查'}
+                {retryLabel}
               </button>
             </>
           ) : null}
 
-          {busy || dlg.status === 'checking' ? (
+          {installing || restarting || dlg.status === 'checking' ? (
             <div className="hgUpdFootHint">请保持网络连接，不要强制退出应用</div>
           ) : null}
         </div>

@@ -65,6 +65,8 @@ import { ArtStage } from './ArtStage'
 import { PlaySidePanel, type Tab as SideTab } from './PlaySidePanel'
 import { DanmakuLayer } from './DanmakuLayer'
 import { DmHeatmap } from './DmHeatmap'
+import { HudBadge } from '../components/HudBadge'
+import { pickBadge } from '../components/pickBadge'
 import { isLoggedIn, useAccount } from '../app/accountStore'
 import type Artplayer from 'artplayer'
 import css from './PlayPage.module.css'
@@ -342,6 +344,10 @@ export function PlayPage({
 
   // 左下 HUD 标签：取详情分类前 4 个
   const hudTags = useMemo(() => (detail?.cats ?? []).slice(0, 4), [detail])
+  const hudBadge = useMemo(
+    () => (detail ? pickBadge(detail, { hotAt: 20_000_000 }) : undefined),
+    [detail],
+  )
 
   // 左下 HUD 热评：取本集点赞最高的一条（与旧客户端一致，排除本机“我”）
   useEffect(() => {
@@ -1539,12 +1545,18 @@ export function PlayPage({
                 onClick={() => openHudTab('eps')}
                 aria-label="查看选集"
               >
-                <span className={css.hudHeatIc}>🏆</span>
-                热播榜 · {fmtHud(detail.heat)}热度
+                <svg className={css.hudHeatIc} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 4h10v2h3v3a4 4 0 0 1-4 4h-.4A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A5 5 0 0 1 8.4 13H8a4 4 0 0 1-4-4V6h3V4Zm0 4H6v1a2 2 0 0 0 1 1.7V8Zm10 0v2.7A2 2 0 0 0 18 9V8h-1Z" fill="currentColor" />
+                </svg>
+                <span>热播榜 · {fmtHud(detail.heat)}热度</span>
+                <svg className={css.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             )}
 
             <div className={css.hudTitleRow}>
+              <HudBadge badge={hudBadge} className={css.hudBadge} />
               <button
                 type="button"
                 className={css.hudTitle}
@@ -1574,7 +1586,11 @@ export function PlayPage({
                   onClick={() => openHudTab('comments')}
                   aria-label="查看评论"
                 >
-                  <span className={css.hudHotTag}>热评</span>
+                  <span className={css.hudHotFlame} aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M12.7 2.2c.4 2.8-1 4.4-2.4 5.9-.9 1-1.8 2-2.1 3.3-.5-.3-.9-.8-1.1-1.4C5.6 11.5 4.8 13 4.8 15c0 3.6 3 6.3 7.2 6.3s7.2-2.7 7.2-6.5c0-4.7-3.4-7.4-5.1-12.6-.2-.5-.9-.5-1.4 0Zm-.6 16.9c-1.7 0-2.9-1.1-2.9-2.7 0-1.3.8-2.2 1.7-3.1.5-.5 1-1 1.3-1.7.2 1 .8 1.6 1.4 2.3.8.9 1.4 1.7 1.4 2.8 0 1.4-1.2 2.4-2.9 2.4Z" />
+                    </svg>
+                  </span>
                   <span className={css.hudHotText}>
                     <EmojiText text={hotCmt.text} />
                   </span>

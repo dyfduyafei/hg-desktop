@@ -156,6 +156,30 @@ export async function vstreamUrl(episodeId: string, quality: string): Promise<st
   return `${root}/vstream/${encodeURIComponent(episodeId)}?${qs.toString()}`
 }
 
+export type ServerBadgeStyle = {
+  text?: string
+  background_colors?: string[]
+  dark_background_colors?: string[]
+  orientation?: number
+  position?: number
+  icon_url?: string
+  dark_icon_url?: string
+}
+
+export type ServerRecStyle = {
+  background_colors?: string[]
+  dark_background_colors?: string[]
+  background_color?: string
+  dark_background_color?: string
+  background_transparency?: string
+  dark_background_transparency?: string
+  text_color?: string
+  dark_text_color?: string
+  text_transparency?: string
+  dark_text_transparency?: string
+  orientation?: number
+}
+
 export type ListItem = {
   id?: string
   series_id?: string
@@ -167,10 +191,20 @@ export type ListItem = {
   score?: number | string
   heat?: string | number
   labels?: string[]
+  /** 剧名旁的上游角标文案，如「爆剧」 */
+  tag_text?: string
+  /** 角标渐变色 */
+  tag_colors?: string[]
+  /** 角标完整样式（方向/图标/深色配色等） */
+  tag_style?: ServerBadgeStyle
   categories?: string[]
+  /** 多季剧的季信息，如「第1季」；来自详情 rows */
+  season_text?: string
   online?: boolean
   /** 上新日历带的上架时间 */
   publish_at?: string
+  /** 详情/榜单返回的创建时间（ISO 或日期） */
+  created_at?: string
   /** 上新日历的档期文案（「预计12月25日上线」） */
   note?: string
   /** 上游标记当前账号是否已经预约过 */
@@ -180,6 +214,39 @@ export type ListItem = {
   status?: number
   follow_count?: number
   play_count?: number
+  /** 推荐流服务端直接下发的热度文案，如「10669万热度」 */
+  heat_text?: string
+  /** 榜单/推荐理由，如「热播榜 No.1」 */
+  heat_reason?: string
+  heat_icon?: string
+  heat_colors?: string[]
+  heat_style?: ServerRecStyle
+  theme_color?: string
+  cast?: string[]
+  cast_label?: string
+  rows?: { kind?: number; text?: string; schema?: string; icon_url?: string }[]
+  rec_tags?: FeedRecTag[]
+  celebrities?: FeedCelebrity[]
+}
+
+export type FeedRecTag = {
+  text: string
+  reason?: string
+  icon_url?: string
+  schema?: string
+  data_type?: number
+  rec_type?: number
+  style?: ServerRecStyle
+}
+
+export type FeedCelebrity = {
+  id?: string
+  name?: string
+  role_name?: string
+  sub_title?: string
+  avatar?: string
+  schema?: string
+  type?: number
 }
 
 /** 筛选面板的一行：key 是上游参数名，options 是可选值 */
@@ -263,6 +330,13 @@ export type SeriesDetail = {
   cats?: string[]
   cast?: string[]
   cast_label?: string
+  /** 剧名旁角标：爆剧 / 新剧 / 红果首发等 */
+  tag_text?: string
+  tag_colors?: string[]
+  tag_style?: ServerBadgeStyle
+  labels?: string[]
+  created_at?: string
+  publish_at?: string
   subtitles?: string[]
   /** 信息行（题材、演员、评分…）：演员行里有上游的 actor_ids，可换头像 */
   rows?: { kind?: number; text?: string; schema?: string }[]
@@ -311,8 +385,14 @@ export type CommentItem = {
   replies?: number
   created_at?: number
   location?: string
+  /** 被回复人的昵称；本机回复使用 */
+  reply_to_user?: string
+  /** 本机待发/已发的图片 dataURL（官方写接口未通前仅本地保存） */
+  images?: string[]
   /** 内核本地写入、官方尚未回显的评论 */
   local?: boolean
+  /** 旧前端使用的本机回复标记 */
+  mine?: boolean
 }
 
 /** 一条弹幕：offset_ms 是相对本集起点的毫秒偏移 */
@@ -431,6 +511,22 @@ export const api = {
         episode,
       )}&scope=episode&cursor=${encodeURIComponent(cursor)}&count=${count}`,
     ),
+  /** 一条评论下的回复；scope 与父评论所在列表一致。 */
+  commentReplies: (
+    series: string,
+    episode: string,
+    comment: string,
+    scope: 'episode' | 'series',
+    cursor = '',
+    count = 20,
+  ) =>
+    get<CommentPage>(
+      `/api/comments/replies?series=${encodeURIComponent(series)}&episode=${encodeURIComponent(
+        episode,
+      )}&comment=${encodeURIComponent(comment)}&scope=${scope}&cursor=${encodeURIComponent(
+        cursor,
+      )}&count=${count}`,
+    ),
   /** 一集的弹幕（内核按 30 秒窗口并发拉取后合并，按 offset 排序） */
   danmaku: (series: string, episode: string, durationSec: number) =>
     get<{ items: DanmakuItem[]; total: number }>(
@@ -457,12 +553,18 @@ export const api = {
     episode_id: string
     text: string
     nickname?: string
+    images?: string[]
+    scope?: 'episode' | 'series'
+    parent_id?: string
+    reply_to_user?: string
   }) =>
-    send<{ ok: boolean; local_only?: boolean; pushed?: boolean; error?: string }>(
-      '/api/sync/social',
-      'POST',
-      { kind: 'comment', ...p },
-    ),
+    send<{
+      ok: boolean
+      local_only?: boolean
+      pushed?: boolean
+      error?: string
+      item?: CommentItem & { at?: number }
+    }>('/api/sync/social', 'POST', { kind: 'comment', ...p }),
   /** 演员主页的作品列表（也用来核对同名演员是谁） */
   actorWorks: (userId: string, cursor = '') =>
     get<Paged<ActorWork>>(

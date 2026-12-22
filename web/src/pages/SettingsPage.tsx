@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRefreshNonce } from '../app/navStore'
 import { useTheme } from '../app/themeStore'
 import { DEFAULT_NAV_ORDER, MAIN_NAV } from '../app/nav'
 import { useNavConfig } from '../app/navConfig'
+import {
+  DEFAULT_TOPBAR_ACTION_ORDER,
+  DEFAULT_TOPBAR_HIDDEN,
+  TOPBAR_ACTION_LABELS,
+  useTopBarConfig,
+  type TopBarActionKey,
+} from '../app/topBarConfig'
 import { DEFAULT_FEED_GROUP_ORDER, FEED_GROUP_LABELS, type FeedGroupKey } from '../app/feedGroups'
 import { useFeedGroupConfig } from '../app/feedGroupConfig'
 import {
@@ -237,6 +245,150 @@ function NavConfigGroup() {
   )
 }
 
+/** 标题栏配置：左上角品牌开关 + 右侧功能图标排序/显隐；头像固定，不参与配置。 */
+function TopBarConfigGroup() {
+  const brandVisible = useTopBarConfig((s) => s.brandVisible)
+  const setBrandVisible = useTopBarConfig((s) => s.setBrandVisible)
+  const order = useTopBarConfig((s) => s.order)
+  const hidden = useTopBarConfig((s) => s.hidden)
+  const setEnabled = useTopBarConfig((s) => s.setEnabled)
+  const move = useTopBarConfig((s) => s.move)
+  const reorder = useTopBarConfig((s) => s.reorder)
+  const reset = useTopBarConfig((s) => s.reset)
+
+  const [dragTo, setDragTo] = useState<TopBarActionKey | null>(null)
+  const [overTo, setOverTo] = useState<TopBarActionKey | null>(null)
+
+  const isDefault =
+    brandVisible &&
+    order.length === DEFAULT_TOPBAR_ACTION_ORDER.length &&
+    order.every((key, i) => key === DEFAULT_TOPBAR_ACTION_ORDER[i]) &&
+    order.every((key) => Boolean(hidden[key]) === Boolean(DEFAULT_TOPBAR_HIDDEN[key]))
+
+  return (
+    <>
+      <div className={css.groupHead}>
+        <div className={css.groupTitle}>标题栏</div>
+        <button type="button" className={css.navReset} onClick={reset} disabled={isDefault}>
+          恢复默认
+        </button>
+      </div>
+      <div className={css.group}>
+        <Row
+          title="左上角应用标识"
+          sub="显示 HG 图标和应用名称"
+          control={<Switch on={brandVisible} onChange={setBrandVisible} />}
+        />
+        {order.map((key, i) => {
+          const off = Boolean(hidden[key])
+          return (
+            <div
+              key={key}
+              className={[
+                css.row,
+                css.navRow,
+                off ? css.navOff : '',
+                dragTo === key ? css.navDragging : '',
+                overTo === key && dragTo && dragTo !== key ? css.navDrop : '',
+              ].join(' ')}
+              draggable
+              onDragStart={(e) => {
+                setDragTo(key)
+                e.dataTransfer.effectAllowed = 'move'
+                try {
+                  e.dataTransfer.setData('text/plain', key)
+                } catch {
+                  /* ignore */
+                }
+              }}
+              onDragOver={(e) => {
+                if (!dragTo || dragTo === key) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                if (overTo !== key) setOverTo(key)
+              }}
+              onDragLeave={() => {
+                if (overTo === key) setOverTo(null)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                if (dragTo && dragTo !== key) reorder(dragTo, key)
+                setDragTo(null)
+                setOverTo(null)
+              }}
+              onDragEnd={() => {
+                setDragTo(null)
+                setOverTo(null)
+              }}
+            >
+              <div className={css.navName}>
+                <span className={css.grip} aria-hidden title="拖拽排序">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+                    <circle cx="5" cy="3" r="1.4" />
+                    <circle cx="11" cy="3" r="1.4" />
+                    <circle cx="5" cy="8" r="1.4" />
+                    <circle cx="11" cy="8" r="1.4" />
+                    <circle cx="5" cy="13" r="1.4" />
+                    <circle cx="11" cy="13" r="1.4" />
+                  </svg>
+                </span>
+                <span className={css.navLabel}>{TOPBAR_ACTION_LABELS[key]}</span>
+              </div>
+
+              <div className={css.navCtrls}>
+                <div className={css.ordBtns}>
+                  <button
+                    type="button"
+                    className={css.ordBtn}
+                    aria-label={`上移${TOPBAR_ACTION_LABELS[key]}`}
+                    disabled={i === 0}
+                    onClick={() => move(key, -1)}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none">
+                      <path
+                        d="m6 14 6-6 6 6"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className={css.ordBtn}
+                    aria-label={`下移${TOPBAR_ACTION_LABELS[key]}`}
+                    disabled={i === order.length - 1}
+                    onClick={() => move(key, 1)}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none">
+                      <path
+                        d="m6 10 6 6 6-6"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+                <Switch
+                  on={!off}
+                  disabled={(key === 'pin' || key === 'moyu') && !desktopRuntime}
+                  onChange={(v) => setEnabled(key, v)}
+                />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className={css.navHint}>
+        拖拽或用箭头排序，开关控制标题栏图标；头像固定在最右侧，不参与排序和隐藏。置顶和摸鱼仅桌面客户端生效。
+      </div>
+    </>
+  )
+}
+
 /**
  * 推荐流分组配置：排序 + 启停，结构与导航配置一致；
  * FeedPage 订阅同一 store，实时刷新顶部 tab。
@@ -455,13 +607,15 @@ function AboutGroup() {
       const speed = formatSpeed(upd.speedBps)
       return `下载中 ${p.percent}% · ${sizeText}${speed ? ` · ${speed}` : ''} · ${formatEta(upd.etaSec)}`
     }
-    if (upd.status === 'installing') return '下载完成，正在安装并重启…'
+    if (upd.status === 'ready') return '更新包已下载完成，重启后完成安装'
+    if (upd.status === 'installing') return '正在安装并重启…'
     if (upd.status === 'restarting') return '安装完成，正在重启…'
     return prog
   })()
 
   const stateText = (() => {
     if (upd.status === 'downloading') return `正在下载 ${upd.info?.version ?? ''}`.trim()
+    if (upd.status === 'ready') return '更新已下载，等待重启'
     if (upd.status === 'installing' || upd.status === 'restarting') return '正在更新并重启'
     if (upd.status === 'available' && upd.info?.available) {
       return `发现新版本 ${upd.info.version}`
@@ -477,6 +631,21 @@ function AboutGroup() {
     if (last.state === 'latest') return `已是最新版本（${formatAgo(last.at)}检查）`
     return `上次检查失败：${last.error || '未知原因'}`
   })()
+
+  const updateVersion = upd.info?.version ?? info?.version ?? ''
+  const updateCtaLabel =
+    upd.status === 'ready'
+      ? '重启更新'
+      : upd.status === 'downloading'
+        ? `下载中 ${upd.progress?.percent ?? 0}%`
+        : upd.status === 'installing' || upd.status === 'restarting'
+          ? '正在更新…'
+          : `下载并安装 ${updateVersion}`.trim()
+  const updateCtaDisabled =
+    busy ||
+    upd.status === 'checking' ||
+    upd.status === 'installing' ||
+    upd.status === 'restarting'
 
   const doCheck = async () => {
     if (updateBusy) return
@@ -539,9 +708,9 @@ function AboutGroup() {
               <button
                 className={css.updBtn}
                 onClick={showUpdateDialog}
-                disabled={updateBusy}
+                disabled={updateCtaDisabled}
               >
-                下载并安装 {upd.info?.version ?? info?.version}
+                {updateCtaLabel}
               </button>
             ) : null}
             <button className={css.updBtn} onClick={() => void doCheck()} disabled={updateBusy}>
@@ -704,25 +873,120 @@ function CacheLimitSelect({
   disabled: boolean
   onChange: (bytes: number) => void
 }) {
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({ top: 0, right: 0, minWidth: 104 })
+
   const extra = options.some((item) => item.value === value)
     ? null
     : { value, label: cacheLimitLabel(value) }
+  const allOptions = extra ? [extra, ...options] : options
+  const currentLabel = allOptions.find((item) => item.value === value)?.label ?? cacheLimitLabel(value)
+
+  useLayoutEffect(() => {
+    if (!open || !buttonRef.current) return
+    const rect = buttonRef.current.getBoundingClientRect()
+    const menuHeight = menuRef.current?.offsetHeight ?? 0
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUp = spaceBelow < menuHeight + 10 && rect.top > menuHeight + 10
+    setPos({
+      top: openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
+      right: Math.max(8, window.innerWidth - rect.right),
+      minWidth: Math.max(104, rect.width),
+    })
+  }, [open, allOptions.length])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (buttonRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const close = () => setOpen(false)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [open])
 
   return (
-    <select
-      className={css.cacheSelect}
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(Number(e.target.value))}
-    >
-      {extra ? <option value={extra.value}>{extra.label}</option> : null}
-      {options.map((item) => (
-        <option key={`${item.value}-${item.label}`} value={item.value}>
-          {item.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`${css.cacheSelect} ${open ? css.cacheSelectOpen : ''}`}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{currentLabel}</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+          <path
+            d="M7 10l5 5 5-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={css.cacheMenu}
+            role="listbox"
+            aria-label={label}
+            style={{ top: pos.top, right: pos.right, minWidth: pos.minWidth }}
+          >
+            {allOptions.map((item) => {
+              const selected = item.value === value
+              return (
+                <button
+                  key={`${item.value}-${item.label}`}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`${css.cacheOption} ${selected ? css.cacheOptionSelected : ''}`}
+                  onClick={() => {
+                    onChange(item.value)
+                    setOpen(false)
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {selected && (
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                      <path
+                        d="M5 12.5l4.2 4.2L19 7"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </button>
+              )
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }
 
@@ -892,6 +1156,8 @@ export function SettingsPage() {
               }
             />
           </div>
+
+          <TopBarConfigGroup />
 
           <NavConfigGroup />
 

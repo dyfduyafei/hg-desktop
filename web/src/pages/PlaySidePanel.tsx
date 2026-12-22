@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, img, type CommentItem, type DanmakuItem, type Episode, type SeriesDetail } from '../api'
-import { EmojiText } from '../app/emoji'
+import { EmojiText, useEmojiPictures } from '../app/emoji'
+import { useAccount } from '../app/accountStore'
 import { loadDuration, loadPosition } from '../app/playback'
+import { DownloadSheet } from '../components/DownloadSheet'
+import { Icon } from '../components/Icon'
 import css from './PlaySidePanel.module.css'
 
 export type Tab = 'eps' | 'intro' | 'comments' | 'danmaku'
 type CommentScope = 'ep' | 'series'
 
-/** 选集分组：与参考客户端一致，每组 30 集 */
-const GROUP_SIZE = 30
+/** 选集分组：与剧集详情页保持一致，每 50 集一组 */
+const GROUP_SIZE = 50
 
 /** Tab 数量紧凑格式：过万显示 x.x万、过亿显示 x.x亿 */
 function fmtCount(n: number): string {
@@ -61,6 +64,7 @@ export function PlaySidePanel({
   const [group, setGroup] = useState(0)
   const [epCommentCount, setEpCommentCount] = useState<number | null>(null)
   const [seriesCommentCount, setSeriesCommentCount] = useState<number | null>(null)
+  const [dlOpen, setDlOpen] = useState(false)
 
   const groupCount = Math.max(1, Math.ceil(eps.length / GROUP_SIZE))
   const safeGroup = Math.min(group, groupCount - 1)
@@ -150,7 +154,18 @@ export function PlaySidePanel({
             </svg>
           </button>
         </div>
-        <div className={css.sub}>全 {total || eps.length} 集</div>
+        <div className={css.subRow}>
+          <span className={css.sub}>全 {total || eps.length} 集</span>
+          <button
+            type="button"
+            className={css.dlEntry}
+            onClick={() => setDlOpen(true)}
+            title="选择剧集下载"
+          >
+            <Icon name="downloads" size={13} />
+            下载
+          </button>
+        </div>
       </div>
 
       <div className={css.tabs}>
@@ -172,14 +187,15 @@ export function PlaySidePanel({
         {tab === 'eps' && (
           <>
             {groupCount > 1 && (
-              <div className={css.groups}>
+              <div className={css.epGroups}>
                 {Array.from({ length: groupCount }, (_, g) => {
                   const from = g * GROUP_SIZE + 1
                   const to = Math.min((g + 1) * GROUP_SIZE, eps.length)
+                  const active = g === safeGroup
                   return (
                     <button
                       key={g}
-                      className={`${css.pill} ${g === safeGroup ? css.pillOn : ''}`}
+                      className={`${css.epGroup} ${active ? css.epGroupOn : ''}`}
                       onClick={() => setGroup(g)}
                     >
                       {from}-{to}
@@ -235,7 +251,6 @@ export function PlaySidePanel({
             key={episodeId || `series-${seriesId}`}
             seriesId={seriesId}
             episodeId={episodeId}
-            episodeNumber={eps[idx]?.number}
             epCount={epCommentCount}
             seriesCount={seriesCommentCount}
           />
@@ -245,6 +260,15 @@ export function PlaySidePanel({
           <DanmakuView items={danmaku} current={current} onSeek={onSeek} />
         )}
       </div>
+
+      <DownloadSheet
+        open={dlOpen}
+        onClose={() => setDlOpen(false)}
+        seriesId={seriesId}
+        title={title}
+        episodes={eps}
+        initialIndex={idx >= 0 && idx < eps.length ? idx : -1}
+      />
     </aside>
   )
 }
@@ -354,22 +378,113 @@ function fmtTime(ts?: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+/* 官方评论写接口未打通前，自己发出的图文/回复先按“剧 + 评论范围 + 集”存在本机。 */
+type LocalCommentDB = {
+  tops: CommentItem[]
+  replies: Record<string, CommentItem[]>
+}
+
+function emptyCommentDB(): LocalCommentDB {
+  return { tops: [], replies: {} }
+}
+
+function commentStorageKey(seriesId: string, scope: CommentScope, targetId: string) {
+  return `hg.desktop.play-comments.v1.${seriesId}.${scope}.${targetId}`
+}
+
+function readCommentDB(key: string): LocalCommentDB {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return emptyCommentDB()
+    const parsed = JSON.parse(raw) as Partial<LocalCommentDB>
+    return {
+      tops: Array.isArray(parsed.tops) ? parsed.tops : [],
+      replies: parsed.replies && typeof parsed.replies === 'object' ? parsed.replies : {},
+    }
+  } catch {
+    return emptyCommentDB()
+  }
+}
+
+function writeCommentDB(key: string, db: LocalCommentDB) {
+  try {
+    localStorage.setItem(key, JSON.stringify(db))
+    return ''
+  } catch {
+    return '本机存储空间不足，图片可能未保留'
+  }
+}
+
+function mergeComments(primary: CommentItem[], secondary: CommentItem[]) {
+  const seen = new Set<string>()
+  const out: CommentItem[] = []
+  for (const item of [...primary, ...secondary]) {
+    if (!item?.id || seen.has(item.id)) continue
+    seen.add(item.id)
+    out.push(item)
+  }
+  return out
+}
+
+function fileToCommentImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('图片读取失败'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('图片解析失败'))
+      img.onload = () => {
+        const scale = Math.min(1, 720 / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(img.width * scale))
+        canvas.height = Math.max(1, Math.round(img.height * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          resolve(String(reader.result || ''))
+          return
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.82))
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+function CommentEmojiPanel({ onPick }: { onPick: (code: string) => void }) {
+  const pics = useEmojiPictures()
+  const names = Object.keys(pics).slice(0, 240)
+  return (
+    <div className={css.emojiPop}>
+      <div className={css.emojiGrid}>
+        {names.map((name) => (
+          <button key={name} type="button" title={name} onClick={() => onPick(name)}>
+            <img src={pics[name]} alt={name} draggable={false} />
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function CommentsView({
   seriesId,
   episodeId,
-  episodeNumber,
   epCount,
   seriesCount,
 }: {
   seriesId: string
   episodeId?: string
-  episodeNumber?: number
   epCount?: number | null
   seriesCount?: number | null
 }) {
+  const profile = useAccount((s) => s.profile)
+  const nickname = profile?.nickname?.trim() || '我'
+
   const canEpisode = Boolean(episodeId)
   const [scope, setScope] = useState<CommentScope>(canEpisode ? 'ep' : 'series')
-  const [items, setItems] = useState<CommentItem[]>([])
+  const [serverItems, setServerItems] = useState<CommentItem[]>([])
   const [cursor, setCursor] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -379,13 +494,58 @@ function CommentsView({
 
   // 本集随切集换 id；本剧只跟剧 id
   const targetId = scope === 'ep' ? episodeId : seriesId
+  const storageKey = commentStorageKey(seriesId, scope, targetId || seriesId)
+
+  const [db, setDb] = useState<LocalCommentDB>(() => readCommentDB(storageKey))
+  const [draft, setDraft] = useState('')
+  const [pics, setPics] = useState<string[]>([])
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const [imgBusy, setImgBusy] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [composerNote, setComposerNote] = useState('')
+  const fileRef = useRef<HTMLInputElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  type ReplyState = {
+    items: CommentItem[]
+    cursor: string
+    hasMore: boolean
+    loading: boolean
+    loadingMore: boolean
+    note: string
+  }
+  const [replyMap, setReplyMap] = useState<Record<string, ReplyState>>({})
+  const [replyToId, setReplyToId] = useState('')
+  const [replyDraft, setReplyDraft] = useState('')
+  const [replySending, setReplySending] = useState(false)
+
+  useEffect(() => {
+    setDb(readCommentDB(storageKey))
+    setReplyMap({})
+    setReplyToId('')
+    setReplyDraft('')
+    setDraft('')
+    setPics([])
+    setEmojiOpen(false)
+    setComposerNote('')
+  }, [storageKey])
+
+  const items = useMemo(() => mergeComments(db.tops, serverItems), [db.tops, serverItems])
+
+  const commitDb = useCallback(
+    (next: LocalCommentDB) => {
+      setDb(next)
+      setComposerNote(writeCommentDB(storageKey, next))
+    },
+    [storageKey],
+  )
 
   const fetchFirst = useCallback(async () => {
     if (!seriesId || !targetId) return
     const rid = ++reqId.current
     setLoading(true)
     setError('')
-    setItems([])
+    setServerItems([])
     setCursor('')
     setHasMore(false)
     try {
@@ -394,7 +554,7 @@ function CommentsView({
           ? await api.episodeComments(seriesId, episodeId, '', 20)
           : await api.comments(seriesId, '', 20)
       if (rid !== reqId.current) return
-      setItems(page.items ?? [])
+      setServerItems(page.items ?? [])
       setCursor(page.cursor ?? '')
       setHasMore(Boolean(page.has_more))
       if (page.unavailable) setError(page.reason || '评论暂时取不到')
@@ -422,10 +582,7 @@ function CommentsView({
         scope === 'ep' && episodeId
           ? await api.episodeComments(seriesId, episodeId, cursor, 20)
           : await api.comments(seriesId, cursor, 20)
-      setItems((prev) => {
-        const seen = new Set(prev.map((x) => x.id))
-        return [...prev, ...(page.items ?? []).filter((x) => !seen.has(x.id))]
-      })
+      setServerItems((prev) => mergeComments(prev, page.items ?? []))
       setCursor(page.cursor ?? '')
       setHasMore(Boolean(page.has_more))
     } catch {
@@ -435,6 +592,180 @@ function CommentsView({
     }
   }
 
+  const loadReplies = useCallback(
+    async (comment: CommentItem, more = false) => {
+      const parentId = comment.id
+      const current = replyMap[parentId]
+      if (current?.loading || current?.loadingMore) return
+      if (more && (!current?.hasMore || !current.cursor)) return
+
+      // 本机评论没有官方 comment_id，回复也只保存在本机，不能请求官方回复接口。
+      if (comment.local || parentId.startsWith('local-')) {
+        setReplyMap((prev) => ({
+          ...prev,
+          [parentId]: {
+            items: db.replies[parentId] ?? [],
+            cursor: '',
+            hasMore: false,
+            loading: false,
+            loadingMore: false,
+            note: '',
+          },
+        }))
+        return
+      }
+
+      const cursor = more ? current?.cursor ?? '' : ''
+      setReplyMap((prev) => ({
+        ...prev,
+        [parentId]: {
+          items: more ? prev[parentId]?.items ?? [] : [],
+          cursor,
+          hasMore: prev[parentId]?.hasMore ?? false,
+          loading: !more,
+          loadingMore: more,
+          note: more ? '' : '回复加载中…',
+        },
+      }))
+
+      try {
+        const page = await api.commentReplies(
+          seriesId,
+          episodeId ?? '',
+          parentId,
+          scope === 'ep' ? 'episode' : 'series',
+          cursor,
+          20,
+        )
+        if (parentId !== comment.id) return
+        const localReplies = more ? [] : db.replies[parentId] ?? []
+        const oldItems = more ? replyMap[parentId]?.items ?? [] : []
+        const merged = mergeComments([...localReplies, ...oldItems], page.items ?? [])
+        setReplyMap((prev) => ({
+          ...prev,
+          [parentId]: {
+            items: merged,
+            cursor: page.cursor ?? '',
+            hasMore: Boolean(page.has_more),
+            loading: false,
+            loadingMore: false,
+            note: page.unavailable
+              ? page.reason || '回复暂时取不到'
+              : merged.length
+                ? ''
+                : '还没有回复',
+          },
+        }))
+      } catch {
+        setReplyMap((prev) => ({
+          ...prev,
+          [parentId]: {
+            items: prev[parentId]?.items ?? db.replies[parentId] ?? [],
+            cursor,
+            hasMore: prev[parentId]?.hasMore ?? false,
+            loading: false,
+            loadingMore: false,
+            note: '回复加载失败，可稍后重试',
+          },
+        }))
+      }
+    },
+    [replyMap, db.replies, seriesId, episodeId, scope],
+  )
+
+  const toggleReplies = (comment: CommentItem) => {
+    if (replyMap[comment.id]) {
+      setReplyMap((prev) => {
+        const next = { ...prev }
+        delete next[comment.id]
+        return next
+      })
+      if (replyToId === comment.id) setReplyToId('')
+    } else {
+      void loadReplies(comment)
+    }
+  }
+
+  const openReplyEditor = (comment: CommentItem) => {
+    setReplyToId(comment.id)
+    setReplyDraft('')
+    if (!replyMap[comment.id]) void loadReplies(comment)
+  }
+
+  const pickImages = async (files: FileList | null) => {
+    if (!files?.length) return
+    const room = Math.max(0, 3 - pics.length)
+    const picked = Array.from(files).slice(0, room)
+    if (!picked.length) return
+    setImgBusy(true)
+    try {
+      const dataUrls: string[] = []
+      for (const file of picked) dataUrls.push(await fileToCommentImage(file))
+      setPics((prev) => [...prev, ...dataUrls].slice(0, 3))
+    } catch {
+      setComposerNote('图片读取失败，请换一张试试')
+    } finally {
+      setImgBusy(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const sendTopComment = () => {
+    const text = draft.trim()
+    if ((!text && pics.length === 0) || sending) return
+    setSending(true)
+    const item: CommentItem = {
+      id: `local-c-${Date.now()}`,
+      text,
+      user: nickname,
+      images: pics.length ? pics : undefined,
+      created_at: Math.floor(Date.now() / 1000),
+      local: true,
+    }
+    commitDb({ ...db, tops: [item, ...db.tops].slice(0, 50) })
+    setDraft('')
+    setPics([])
+    setEmojiOpen(false)
+    setSending(false)
+    inputRef.current?.focus()
+  }
+
+  const sendReply = (parent: CommentItem) => {
+    const text = replyDraft.trim()
+    if (!text || replySending) return
+    setReplySending(true)
+    const item: CommentItem = {
+      id: `local-r-${Date.now()}`,
+      text,
+      user: nickname,
+      reply_to_user: parent.user,
+      created_at: Math.floor(Date.now() / 1000),
+      local: true,
+    }
+    const oldReplies = db.replies[parent.id] ?? []
+    const nextReplies = [item, ...oldReplies].slice(0, 100)
+    commitDb({
+      ...db,
+      replies: { ...db.replies, [parent.id]: nextReplies },
+    })
+    setReplyMap((prev) => ({
+      ...prev,
+      [parent.id]: {
+        items: [item, ...(prev[parent.id]?.items ?? [])],
+        cursor: prev[parent.id]?.cursor ?? '',
+        hasMore: prev[parent.id]?.hasMore ?? false,
+        loading: false,
+        loadingMore: false,
+        note: '',
+      },
+    }))
+    setReplyDraft('')
+    setReplyToId('')
+    setReplySending(false)
+  }
+
+  const localReplyCount = (comment: CommentItem) => db.replies[comment.id]?.length ?? 0
+
   return (
     <div className={css.cm}>
       {canEpisode && (
@@ -443,7 +774,7 @@ function CommentsView({
             className={`${css.pill} ${scope === 'ep' ? css.pillOn : ''}`}
             onClick={() => setScope('ep')}
           >
-            本集{episodeNumber ? ` ${episodeNumber}` : ''}
+            本集
             {epCount != null && epCount > 0 && (
               <span className={css.pillNum}>{fmtCount(epCount)}</span>
             )}
@@ -460,61 +791,288 @@ function CommentsView({
         </div>
       )}
 
-      {loading ? (
-        <div className={css.placeholder}>评论加载中…</div>
-      ) : error && items.length === 0 ? (
-        <div className={css.placeholder}>
-          <div>{error}</div>
-          <button className={css.retry} onClick={fetchFirst}>
-            重试
+      <div className={css.cmScroll}>
+        {loading ? (
+          <div className={css.placeholder}>评论加载中…</div>
+        ) : error && items.length === 0 ? (
+          <div className={css.placeholder}>
+            <div>{error}</div>
+            <button className={css.retry} onClick={fetchFirst}>
+              重试
+            </button>
+          </div>
+        ) : items.length === 0 ? (
+          <div className={css.placeholder}>还没有评论，来抢沙发～</div>
+        ) : (
+          <>
+            <div className={css.cmList}>
+              {items.map((c) => {
+                const replyState = replyMap[c.id]
+                const replyCount = (c.replies || 0) + localReplyCount(c)
+                const replyOpen = Boolean(replyState)
+                return (
+                  <div key={c.id} className={css.cmItem}>
+                    <div className={css.cmAva}>
+                      {c.avatar ? (
+                        <img src={img(c.avatar)} alt="" />
+                      ) : (
+                        <span>{(c.user || '匿').slice(0, 1)}</span>
+                      )}
+                    </div>
+                    <div className={css.cmMain}>
+                      <div className={css.cmName}>
+                        {c.user || '匿名用户'}
+                        {c.local && <i className={css.cmLocal}>本机</i>}
+                        {c.location && <i className={css.cmLoc}>{c.location}</i>}
+                      </div>
+                      {c.text && (
+                        <p className={css.cmText}>
+                          <EmojiText text={c.text} />
+                        </p>
+                      )}
+                      {c.images?.length ? (
+                        <div className={css.cmPics}>
+                          {c.images.map((src, i) => (
+                            <img
+                              key={`${c.id}-img-${i}`}
+                              src={src}
+                              alt="评论图片"
+                              loading="lazy"
+                              onClick={() => window.open(src, '_blank')}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                      <div className={css.cmMeta}>
+                        {c.created_at ? <span>{fmtTime(c.created_at)}</span> : null}
+                        <span>♥ {c.likes || 0}</span>
+                        <button
+                          type="button"
+                          className={css.replyBtn}
+                          onClick={() => openReplyEditor(c)}
+                        >
+                          回复
+                        </button>
+                      </div>
+
+                      {replyCount > 0 && (
+                        <button
+                          type="button"
+                          className={css.replyToggle}
+                          onClick={() => toggleReplies(c)}
+                        >
+                          {replyOpen ? '收起回复' : `展开 ${replyCount} 条回复`}
+                        </button>
+                      )}
+
+                      {replyToId === c.id && (
+                        <div className={css.replyComposer}>
+                          <input
+                            autoFocus
+                            value={replyDraft}
+                            maxLength={300}
+                            placeholder={`回复 @${c.user || '匿名用户'}：`}
+                            onChange={(e) => setReplyDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') sendReply(c)
+                              if (e.key === 'Escape') setReplyToId('')
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className={css.replySend}
+                            disabled={!replyDraft.trim() || replySending}
+                            onClick={() => sendReply(c)}
+                          >
+                            发送
+                          </button>
+                          <button
+                            type="button"
+                            className={css.replyCancel}
+                            onClick={() => setReplyToId('')}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      )}
+
+                      {replyOpen && (
+                        <div className={css.replyPanel}>
+                          {replyState?.loading ? (
+                            <div className={css.replyHint}>回复加载中…</div>
+                          ) : replyState?.items.length ? (
+                            replyState.items.map((r) => (
+                              <div key={r.id} className={css.replyItem}>
+                                <div className={css.replyAva}>
+                                  {r.avatar ? (
+                                    <img src={img(r.avatar)} alt="" />
+                                  ) : (
+                                    <span>{(r.user || '匿').slice(0, 1)}</span>
+                                  )}
+                                </div>
+                                <div className={css.replyMain}>
+                                  <div className={css.replyName}>
+                                    {r.user || '匿名用户'}
+                                    {r.local && <i className={css.cmLocal}>本机</i>}
+                                  </div>
+                                  <p className={css.replyText}>
+                                    {r.reply_to_user && (
+                                      <span className={css.replyAt}>
+                                        回复 @{r.reply_to_user}：
+                                      </span>
+                                    )}
+                                    <EmojiText text={r.text} />
+                                  </p>
+                                  <div className={css.replyMeta}>
+                                    {r.created_at ? <span>{fmtTime(r.created_at)}</span> : null}
+                                    <span>♥ {r.likes || 0}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className={css.replyHint}>{replyState?.note || '还没有回复'}</div>
+                          )}
+                          {replyState?.hasMore && replyState.cursor && (
+                            <button
+                              type="button"
+                              className={css.replyMore}
+                              disabled={replyState.loadingMore}
+                              onClick={() => loadReplies(c, true)}
+                            >
+                              {replyState.loadingMore ? '加载中…' : '加载更多回复'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className={css.moreWrap}>
+              {loadingMore ? (
+                <span className={css.moreTip}>加载中…</span>
+              ) : hasMore ? (
+                <button className={css.moreBtn} onClick={loadMore}>
+                  加载更多
+                </button>
+              ) : (
+                <span className={css.moreTip}>没有更多了</span>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className={css.composerWrap}>
+        {composerNote && <div className={css.composerNote}>{composerNote}</div>}
+        {pics.length > 0 && (
+          <div className={css.picBar}>
+            {pics.map((src, i) => (
+              <span className={css.picChip} key={`pending-${i}`}>
+                <img src={src} alt="待发送" />
+                <button
+                  type="button"
+                  onClick={() => setPics((prev) => prev.filter((_, idx) => idx !== i))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <span className={css.picCount}>{pics.length}/3</span>
+          </div>
+        )}
+
+        {emojiOpen && (
+          <CommentEmojiPanel
+            onPick={(code) => {
+              setDraft((v) => `${v}${code}`.slice(0, 500))
+              inputRef.current?.focus()
+            }}
+          />
+        )}
+
+        <div className={css.composer}>
+          <button
+            type="button"
+            className={`${css.toolBtn} ${emojiOpen ? css.toolOn : ''}`}
+            title="字节表情"
+            onClick={() => setEmojiOpen((v) => !v)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.6" stroke="currentColor" strokeWidth="1.7" />
+              <path
+                d="M8.5 13.6c.9 1.5 2 2.3 3.5 2.3s2.6-.8 3.5-2.3"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              />
+              <path
+                d="M9.3 9.7h.01M14.7 9.7h.01"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={css.toolBtn}
+            title="发送图片"
+            disabled={imgBusy || pics.length >= 3}
+            onClick={() => fileRef.current?.click()}
+          >
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect
+                x="1.6"
+                y="2.6"
+                width="12.8"
+                height="10.8"
+                rx="2.2"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+              <circle cx="5.6" cy="6.1" r="1.2" fill="currentColor" />
+              <path
+                d="M2.6 12.1l3.2-3.3 2.1 2.1 2.2-2.6 2.5 2.7"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => void pickImages(e.target.files)}
+          />
+          <input
+            ref={inputRef}
+            className={css.composerInput}
+            value={draft}
+            maxLength={500}
+            placeholder={imgBusy ? '图片处理中…' : '说点什么…回车发送'}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') sendTopComment()
+              if (e.key === 'Escape') setEmojiOpen(false)
+            }}
+          />
+          <button
+            type="button"
+            className={css.sendBtn}
+            disabled={(!draft.trim() && pics.length === 0) || sending || imgBusy}
+            onClick={sendTopComment}
+          >
+            发送
           </button>
         </div>
-      ) : items.length === 0 ? (
-        <div className={css.placeholder}>还没有评论，来抢沙发～</div>
-      ) : (
-        <>
-          <div className={css.cmList}>
-            {items.map((c) => (
-              <div key={c.id} className={css.cmItem}>
-                <div className={css.cmAva}>
-                  {c.avatar ? (
-                    <img src={img(c.avatar)} alt="" />
-                  ) : (
-                    <span>{(c.user || '匿').slice(0, 1)}</span>
-                  )}
-                </div>
-                <div className={css.cmMain}>
-                  <div className={css.cmName}>
-                    {c.user || '匿名用户'}
-                    {c.local && <i className={css.cmLocal}>本地</i>}
-                    {c.location && <i className={css.cmLoc}>{c.location}</i>}
-                  </div>
-                  <p className={css.cmText}>
-                    <EmojiText text={c.text} />
-                  </p>
-                  <div className={css.cmMeta}>
-                    {c.created_at ? <span>{fmtTime(c.created_at)}</span> : null}
-                    <span>♥ {c.likes || 0}</span>
-                    {c.replies ? <span>回复 {c.replies}</span> : null}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className={css.moreWrap}>
-            {loadingMore ? (
-              <span className={css.moreTip}>加载中…</span>
-            ) : hasMore ? (
-              <button className={css.moreBtn} onClick={loadMore}>
-                加载更多
-              </button>
-            ) : (
-              <span className={css.moreTip}>没有更多了</span>
-            )}
-          </div>
-        </>
-      )}
+      </div>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
 import { PosterGridSkeleton } from '../components/PosterGridSkeleton'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 import { toggleReserve, useReserved } from '../app/reserveStore'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
@@ -58,12 +59,27 @@ function subtitleOf(it: ListItem) {
   return cats.slice(0, 2).join(' · ')
 }
 
+/** 合并分页，按 id 去重，避免上游 cursor 边界重复吐同一条 */
+function mergeList(prev: ListItem[], page: ListItem[], reset: boolean) {
+  const out = reset ? [] : prev.slice()
+  const seen = new Set(out.map((it) => String(it.series_id ?? it.id ?? '')))
+  for (const it of page) {
+    const key = String(it.series_id ?? it.id ?? '')
+    if (key && seen.has(key)) continue
+    if (key) seen.add(key)
+    out.push(it)
+  }
+  return out
+}
+
 export function NewPage() {
   const refreshNonce = useRefreshNonce('new')
   // 预约记在本机：任何一张卡切换后，整页按钮一起变
   const reserved = useReserved()
   const [tab, setTab] = useState<TabKey>('pick')
   const [error, setError] = useState('')
+  const [pickMoreError, setPickMoreError] = useState('')
+  const [calMoreError, setCalMoreError] = useState('')
 
   // ---- 新剧推荐：上架时间倒序，可按性别切 ----
   const [sex, setSex] = useState('')
@@ -76,18 +92,26 @@ export function NewPage() {
   const loadPick = useCallback(async (s: string, reset: boolean, cur: string) => {
     const mine = ++pickSeq.current
     setPickBusy(true)
-    setError('')
+    if (reset) {
+      setError('')
+      setPickMoreError('')
+    } else {
+      setPickMoreError('')
+    }
     try {
       const sel: Record<string, string[]> = { sort: ['online_time'] }
       if (s) sel.gender = [s]
       const page = await api.theaterFilter(sel, reset ? '' : cur)
       if (mine !== pickSeq.current) return
       const list = page.items ?? []
-      setPick((prev) => (reset ? list : [...prev, ...list]))
+      setPick((prev) => mergeList(prev, list, reset))
       setPickCursor(page.cursor ?? '')
-      setPickHasMore(Boolean(page.has_more))
+      setPickHasMore(Boolean(page.has_more) && Boolean(page.cursor))
     } catch (e) {
-      if (mine === pickSeq.current) setError(e instanceof Error ? e.message : String(e))
+      if (mine !== pickSeq.current) return
+      const msg = e instanceof Error ? e.message : String(e)
+      if (reset) setError(msg)
+      else setPickMoreError(msg)
     } finally {
       if (mine === pickSeq.current) setPickBusy(false)
     }
@@ -106,18 +130,26 @@ export function NewPage() {
   const loadCal = useCallback(async (d: string, g: string, reset: boolean, cur: string) => {
     const mine = ++calSeq.current
     setCalBusy(true)
-    setError('')
+    if (reset) {
+      setError('')
+      setCalMoreError('')
+    } else {
+      setCalMoreError('')
+    }
     try {
       const page = await api.newest(reset ? '' : cur, reset ? d : '', g)
       if (mine !== calSeq.current) return
       if (page.dates?.length) setDates(page.dates)
       if (page.date) setDate(page.date)
       const list = page.items ?? []
-      setCal((prev) => (reset ? list : [...prev, ...list]))
+      setCal((prev) => mergeList(prev, list, reset))
       setCalCursor(page.cursor ?? '')
-      setCalHasMore(Boolean(page.has_more))
+      setCalHasMore(Boolean(page.has_more) && Boolean(page.cursor))
     } catch (e) {
-      if (mine === calSeq.current) setError(e instanceof Error ? e.message : String(e))
+      if (mine !== calSeq.current) return
+      const msg = e instanceof Error ? e.message : String(e)
+      if (reset) setError(msg)
+      else setCalMoreError(msg)
     } finally {
       if (mine === calSeq.current) setCalBusy(false)
     }
@@ -139,15 +171,16 @@ export function NewPage() {
 
   const busy = tab === 'pick' ? pickBusy : calBusy
   const hasMore = tab === 'pick' ? pickHasMore : calHasMore
+  const moreError = tab === 'pick' ? pickMoreError : calMoreError
   const items = tab === 'pick' ? pick : cal
 
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget
+  const loadMore = () => {
     if (busy) return
-    const nearBottom = el.scrollTop + el.clientHeight > el.scrollHeight - 420
-    if (nearBottom) {
-      if (tab === 'pick' && pickHasMore) void loadPick(sex, false, pickCursor)
-      if (tab === 'calendar' && calHasMore) void loadCal(date, genre, false, calCursor)
+    if (tab === 'pick' && pickHasMore && pickCursor) {
+      void loadPick(sex, false, pickCursor)
+    }
+    if (tab === 'calendar' && calHasMore && calCursor) {
+      void loadCal(date, genre, false, calCursor)
     }
   }
 
@@ -155,6 +188,16 @@ export function NewPage() {
   const todayKey = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
     now.getDate(),
   ).padStart(2, '0')}`
+  const countText =
+    tab === 'calendar' && date
+      ? `${
+          date === todayKey
+            ? '今日上新'
+            : date > todayKey
+              ? `${dayParts(date).md} 待上线`
+              : `${dayParts(date).md} 上新`
+        } · ${items.length} 部`
+      : `${items.length} 部`
 
   return (
     <div className={base.page}>
@@ -176,7 +219,7 @@ export function NewPage() {
             </button>
           ))}
         </div>
-        <span className={css.count}>{items.length} 部</span>
+        <span className={css.count}>{countText}</span>
       </div>
 
       <div className={css.bar}>
@@ -250,7 +293,7 @@ export function NewPage() {
         )}
       </div>
 
-      <div className={`${base.scroll} scroll-area`} ref={scrollRef} onScroll={onScroll}>
+      <div className={`${base.scroll} scroll-area`} ref={scrollRef}>
         {error && (
           <div className={base.state}>
             <p className={base.stateText}>列表没拉下来：{error}</p>
@@ -271,6 +314,14 @@ export function NewPage() {
           <div className={base.grid}>
             {items.map((it, i) => {
               const sid = it.series_id ?? it.id
+              const pickedBadge = pickBadge(it, {
+                dateFallback: false,
+                suppressFresh: true,
+              })
+              const badge =
+                it.online === false && !pickedBadge
+                  ? { text: '预告', kind: 'server' as const }
+                  : pickedBadge
               return (
                 <PosterCard
                   key={`${sid ?? it.title}-${i}`}
@@ -293,8 +344,11 @@ export function NewPage() {
                         }
                       : undefined
                   }
-                  badge={it.online === false ? '预告' : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.text}
-                  badgeKind={it.online === false ? undefined : pickBadge(it, { hotAt: 4_000_000, alwaysFresh: true })?.kind}
+                  badge={badge?.text}
+                  badgeKind={badge?.kind}
+                  badgeColors={badge?.colors}
+                  badgeOrientation={badge?.orientation}
+                  badgeIcon={badge?.icon}
                   cover={img(it.cover_url)}
                   hue={(i * 27 + 320) % 360}
                   onClick={() => sid && navigate(`/series/${sid}`)}
@@ -304,13 +358,16 @@ export function NewPage() {
           </div>
         )}
 
-        {busy && items.length > 0 && <p className={base.more}>加载中…</p>}
         {!busy && !error && items.length === 0 && <p className={base.more}>还没有内容</p>}
-        {!busy && items.length > 0 && (
-          <p className={base.more}>
-            已加载 {items.length} 条{hasMore ? '' : tab === 'pick' ? ' · 已经到底了' : ' · 这一天就这些了'}
-          </p>
-        )}
+
+        <InfiniteLoader
+          count={items.length}
+          hasMore={hasMore}
+          loading={busy}
+          error={items.length > 0 ? moreError : ''}
+          onLoad={loadMore}
+          endText={tab === 'pick' ? '已经到底了' : '这一天就这些了'}
+        />
       </div>
     </div>
   )

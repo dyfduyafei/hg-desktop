@@ -54,6 +54,13 @@
   border-radius: var(--r-md) 0 calc(var(--r-md) - 1px) 0;
   background: linear-gradient(120deg, #ff5f6d, var(--accent));
 }
+.badgeIcon {
+  width: 11px;
+  height: 11px;
+  margin-right: 3px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
 /* 红果首发：金色底 + 深棕字（旧工程就是这组，不是品红） */
 .badge_first {
   color: #6b3a00;

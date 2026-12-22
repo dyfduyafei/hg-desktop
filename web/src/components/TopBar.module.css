@@ -55,6 +55,23 @@
   white-space: nowrap;
 }
 
+.devBadge {
+  flex: 0 0 auto;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #ff9f0a;
+  color: #241500;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  line-height: 1;
+  box-shadow: 0 3px 10px rgba(255, 159, 10, 0.28);
+  user-select: none;
+}
+
 /* —— 中：全局搜索（窗口居中；面板从这一格里往下弹） —— */
 .searchSlot {
   grid-column: 2;
@@ -91,6 +108,43 @@
   color: var(--accent);
 }
 
+.themeIconWrap {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.themeIcon {
+  position: absolute;
+  inset: 0;
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+  transform: rotate(-100deg) scale(0.45);
+  transition:
+    opacity 180ms ease,
+    transform 340ms cubic-bezier(0.34, 1.35, 0.5, 1);
+  pointer-events: none;
+}
+
+.themeIconMoon {
+  transform: rotate(100deg) scale(0.45);
+}
+
+.themeIconOn,
+.themeIconMoon.themeIconOn {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .themeIcon {
+    transition: opacity 120ms linear;
+    transform: none;
+  }
+}
+
 .updatePill {
   flex: 0 0 auto;
   height: 28px;
@@ -104,6 +158,7 @@
   color: #fff;
   font-size: 12px;
   font-weight: 650;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 28%, transparent);
   transition: filter 0.15s, transform 0.15s;
@@ -116,12 +171,55 @@
 .updatePill:active {
   transform: scale(0.97);
 }
-.updateDot {
-  width: 6px;
-  height: 6px;
+/* 浅色更新提示胶囊 */
+.updatePillSoft,
+.updatePillSoft:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: none;
+  filter: none;
+}
+
+.updatePillSoft:hover {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+
+.updatePillSoft:active {
+  transform: scale(0.97);
+}
+
+.updatePillReady {
+  font-weight: 700;
+}
+
+.updatePillProgress,
+.updatePillProgress:hover {
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  filter: none;
+}
+
+.updatePillProgress:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.updateMiniSpinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
+  animation: updatePillSpin 0.72s linear infinite;
+}
+
+@keyframes updatePillSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .login {

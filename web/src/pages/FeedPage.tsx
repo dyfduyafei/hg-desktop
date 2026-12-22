@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type Artplayer from 'artplayer'
 import {
   api,
@@ -11,7 +11,15 @@ import {
   type DanmakuItem,
   type CommentItem,
   type PlayState,
+  type SeriesDetail,
 } from '../api'
+import { HudBadge } from '../components/HudBadge'
+import {
+  gradientFromColors,
+  pickBadge,
+  recStyleBackground,
+  recStyleForeground,
+} from '../components/pickBadge'
 import { ArtStage } from './ArtStage'
 import { FEED_GROUPS, findFeedGroup, type FeedGroupKey } from '../app/feedGroups'
 import { selectVisibleFeedGroups, useFeedGroupConfig } from '../app/feedGroupConfig'
@@ -45,6 +53,41 @@ function fmtHud(n?: number | null): string {
 function fmtHeat(v?: string | number | null): string {
   if (typeof v === 'number') return fmtHud(v)
   return v ? String(v) : ''
+}
+
+function hexToRgbTriple(hex?: string | null): string {
+  let value = hex?.trim().replace(/^#/, '') ?? ''
+  if (value.length === 3) value = value.split('').map((ch) => ch + ch).join('')
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return ''
+  const n = Number.parseInt(value, 16)
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`
+}
+
+const CN_SEASON_DIGITS: Record<string, number> = {
+  一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+}
+
+function seasonNumberOf(text?: string | null): number | null {
+  const match = /第\s*([0-9]+|[一二三四五六七八九十]+)\s*季/.exec(text ?? '')
+  if (!match) return null
+  const token = match[1]
+  if (/^\d+$/.test(token)) return Number(token)
+  if (token === '十') return 10
+  if (token.startsWith('十')) return 10 + (CN_SEASON_DIGITS[token[1]] ?? 0)
+  if (token.endsWith('十')) return (CN_SEASON_DIGITS[token[0]] ?? 0) * 10
+  const parts = token.split('十')
+  if (parts.length === 2) {
+    return (CN_SEASON_DIGITS[parts[0]] ?? 1) * 10 + (CN_SEASON_DIGITS[parts[1]] ?? 0)
+  }
+  return CN_SEASON_DIGITS[token] ?? null
+}
+
+function titleContainsSeason(title: string, season: number): boolean {
+  const matches = title.matchAll(/第\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*季/g)
+  for (const match of matches) {
+    if (seasonNumberOf(match[0]) === season) return true
+  }
+  return false
 }
 
 const EP_LIKE_KEY = 'hg-desktop.like.episode'
@@ -114,6 +157,7 @@ function FeedCard({
 
   const [eps, setEps] = useState<Episode[]>([])
   const [idx, setIdx] = useState(0)
+  const [meta, setMeta] = useState<SeriesDetail | null>(null)
   const [src, setSrc] = useState('')
   const [phase, setPhase] = useState<'preparing' | 'ready' | 'error'>('preparing')
   const [errMsg, setErrMsg] = useState('')
@@ -225,7 +269,14 @@ function FeedCard({
     let alive = true
     setEps([])
     setIdx(0)
+    setMeta(null)
     if (!sid) return
+    void api
+      .series(sid)
+      .then((detail) => {
+        if (alive) setMeta(detail)
+      })
+      .catch(() => undefined)
     void getEpisodesCached(sid)
       .then((list) => {
         if (!alive) return
@@ -593,13 +644,77 @@ function FeedCard({
   const isLastEp = idx >= eps.length - 1
   // 片单 episode_count 常见 1000 之类占位脏值，集数一律以分集接口实际返回为准
   const totalCount = eps.length
-  const heatText = fmtHeat(item.heat)
-  const hudTags = [
-    `第 ${ep?.number ?? idx + 1} 集`,
-    totalCount > 0 ? `共 ${totalCount} 集` : '',
-    ...(item.labels?.length ? item.labels : item.categories || []).slice(0, 2),
-  ].filter(Boolean)
+  const numericHeatText = fmtHeat(meta?.heat ?? item.heat)
+  const serverHeatText = item.heat_text?.trim() || ''
+  const followHeatText =
+    !serverHeatText && item.follow_count ? `${fmtHud(item.follow_count)}人在追` : ''
+  const heatText = serverHeatText || followHeatText || numericHeatText
+  const heatLabel =
+    serverHeatText || followHeatText
+      ? heatText
+      : heatText
+        ? `热播 · ${heatText}`
+        : ''
+  const heatReason = item.heat_reason?.trim() || ''
+  const heatIcon = item.heat_icon?.trim() || ''
+  const heatGradient =
+    gradientFromColors(item.heat_colors, item.heat_style?.orientation) ??
+    recStyleBackground(item.heat_style)
+  const heatTextColor = recStyleForeground(item.heat_style)
+  const heatStyle =
+    heatGradient || heatTextColor
+      ? ({
+          ...(heatGradient ? { background: heatGradient } : {}),
+          ...(heatTextColor ? { color: heatTextColor } : {}),
+        } as CSSProperties)
+      : undefined
+  const themeRgb = hexToRgbTriple(item.theme_color)
+  const hudStyle = themeRgb ? ({ '--feed-theme-rgb': themeRgb } as CSSProperties) : undefined
+  const hudBadge = pickBadge({ ...item, ...meta }, { hotAt: 20_000_000 })
+  const normalLabels = (item.labels ?? []).filter((label) => !/首发|爆剧|新剧/.test(label))
+  const seasonRowText = item.rows?.find(
+    (row) => row.kind === 43 || /第\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*季/.test(row.text ?? ''),
+  )?.text
+  const seasonNumber = seasonNumberOf(seasonRowText)
+  const seasonLabel = seasonNumber ? `第 ${seasonNumber} 季` : ''
+  const seasonInTitle = seasonNumber ? titleContainsSeason(item.title, seasonNumber) : false
+  const episodeLabel = `${
+    seasonLabel && !seasonInTitle ? `${seasonLabel} · ` : ''
+  }第 ${ep?.number ?? idx + 1} 集`
 
+  // HUD 元信息只保留“当前集 + 一个题材/内容标签”。
+  // 总集数已在“观看完整短剧”按钮展示；首发/爆剧/热度/预约等已有独立胶囊，不再重复塞标签。
+  const hudMarketingRe =
+    /(首发|爆|新剧|热度|热播|预约|预告|榜单|收藏|点赞|评论|在追|\d+(?:\.\d+)?\s*万)/
+  const genreSource = normalLabels.length
+    ? normalLabels
+    : item.categories || meta?.cats || []
+  const genreText = Array.from(
+    new Set(
+      genreSource
+        .map((label) => label?.trim())
+        .filter((label): label is string => Boolean(label)),
+    ),
+  )
+    .filter((label) => label !== hudBadge?.text && !hudMarketingRe.test(label))
+    .slice(0, 2)
+    .join(' · ')
+  const hudTags = [episodeLabel, genreText].filter(Boolean)
+  const castLabelRaw = item.cast_label || meta?.cast_label || '演员'
+  const feedCastLabel = castLabelRaw === '角色' ? '角色' : '演员'
+  const feedCelebrities = (item.celebrities ?? []).filter((person) => person.name || person.role_name)
+  const feedCast = (item.cast?.length ? item.cast : (meta?.cast ?? []))
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+  const castNames = feedCast.length
+    ? feedCast
+    : feedCelebrities
+        .map((person) =>
+          (feedCastLabel === '角色' ? person.role_name || person.name : person.name || person.role_name)?.trim(),
+        )
+        .filter((name): name is string => Boolean(name))
+        .slice(0, 3)
   return (
     <div className={css.card} onMouseMove={pokeHud}>
       {/* 封面兜底背景 */}
@@ -718,62 +833,60 @@ function FeedCard({
         </div>
       )}
 
-      {/* 中央播放键：缓冲/切集时不与 loading 同时出现 */}
+      {/* 中央播放键：与播放页 bigPlay 完全一致；缓冲/切集时不显示 */}
       {phase === 'ready' && !playing && !buffering && (
         <button
           type="button"
-          className={css.centerPlay}
+          className={playCss.bigPlay}
           onClick={ended ? replayCurrent : togglePlay}
           aria-label={ended ? '重新播放' : '播放'}
         >
-          {ended ? (
-            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 12a9 9 0 1 0 3-6.7" />
-              <path d="M3 4v5h5" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" width="34" height="34">
-              <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
-            </svg>
-          )}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M7 4.6 19.6 12 7 19.4Z"
+              fill="currentColor"
+              stroke="currentColor"
+              strokeWidth="3.8"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       )}
 
       {/* 底部 HUD：结构、间距和控件尺寸与播放页保持一致 */}
-      <div className={`${playCss.bottom} ${hudVisible ? '' : css.hudHidden}`}>
-        <div className={playCss.bottomScrim} />
+      <div
+        className={`${playCss.bottom} ${css.feedHud} ${hudVisible ? '' : css.hudHidden}`}
+        style={hudStyle}
+      >
+        <div className={`${playCss.bottomScrim} ${css.feedScrim}`} />
         <div className={playCss.info}>
           <div className={playCss.hudLeft}>
-            {heatText ? (
+            {heatLabel ? (
               <button
                 type="button"
                 className={playCss.hudHeat}
+                style={heatStyle}
+                data-server-colors={heatGradient ? 'true' : undefined}
+                title={heatReason || undefined}
                 onClick={() => sid && navigate(`/series/${sid}`)}
               >
-                <span className={playCss.hudHeatIc}>🏆</span>
-                热播 · {heatText}
+                {heatIcon ? (
+                  <img className={playCss.hudHeatIc} src={heatIcon} alt="" aria-hidden="true" />
+                ) : (
+                  <svg className={playCss.hudHeatIc} viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 4h10v2h3v3a4 4 0 0 1-4 4h-.4A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A5 5 0 0 1 8.4 13H8a4 4 0 0 1-4-4V6h3V4Zm0 4H6v1a2 2 0 0 0 1 1.7V8Zm10 0v2.7A2 2 0 0 0 18 9V8h-1Z" fill="currentColor" />
+                  </svg>
+                )}
+                <span>{heatLabel}</span>
+                {heatReason ? <span className={css.heatReason}>{heatReason}</span> : null}
+                <svg className={playCss.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
               </button>
             ) : null}
 
-            <button
-              type="button"
-              className={css.watchFullCta}
-              onClick={() => sid && navigate(`/play/${sid}/${ep?.number ?? 1}`)}
-            >
-              <span className={css.watchFullIcon}>
-                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                  <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
-                </svg>
-              </span>
-              <span className={css.watchFullText}>
-                观看完整短剧{totalCount > 0 ? ` · 全 ${totalCount} 集` : ''}
-              </span>
-              <svg className={css.watchFullArrow} viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-
             <div className={playCss.hudTitleRow}>
+              <HudBadge badge={hudBadge} className={playCss.hudBadge} />
               <button
                 type="button"
                 className={playCss.hudTitle}
@@ -783,11 +896,17 @@ function FeedCard({
               </button>
             </div>
 
-            {hudTags.length > 0 && (
+            {(hudTags.length > 0 || castNames.length > 0) && (
               <div className={playCss.hudMeta}>
                 {hudTags.map((tag) => (
                   <span key={tag} className={playCss.hudTag}>{tag}</span>
                 ))}
+                {castNames.length > 0 && (
+                  <span className={`${playCss.hudTag} ${css.castInline}`}>
+                    <span className={css.castLabel}>{feedCastLabel}</span>
+                    <span className={css.castNames}>{castNames.join(' ')}</span>
+                  </span>
+                )}
               </div>
             )}
 
@@ -911,6 +1030,24 @@ function FeedCard({
                 <span ref={timeCodeRef}>{fmtClock(0)}</span><i>/</i>{fmtClock(duration)}
               </span>
             </div>
+
+            <button
+              type="button"
+              className={css.watchFullCta}
+              onClick={() => sid && navigate(`/play/${sid}/${ep?.number ?? 1}`)}
+            >
+              <span className={css.watchFullIcon}>
+                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                  <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+                </svg>
+              </span>
+              <span className={css.watchFullText}>
+                观看完整短剧{totalCount > 0 ? ` · 全 ${totalCount} 集` : ''}
+              </span>
+              <svg className={css.watchFullArrow} viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M9 5.5 15.5 12 9 18.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           </div>
         </div>
       </div>

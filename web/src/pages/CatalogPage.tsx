@@ -111,21 +111,27 @@ export function CatalogPage({ group, title, desc, chips }: CatalogPageProps) {
           </div>
         ) : (
           <div className={css.grid}>
-            {items.map((it, i) => (
-              <PosterCard
-                key={`${sidOf(it) || it.title}-${i}`}
-                title={it.title}
-                subtitle={subtitleOf(it)}
-                badge={pickBadge(it)?.text}
-                badgeKind={pickBadge(it)?.kind}
-                cover={img(it.cover_url)}
-                hue={(i * 31 + 340) % 360}
-                onClick={() => {
-                  const sid = it.series_id ?? it.id
-                  if (sid) navigate(`/series/${sid}`)
-                }}
-              />
-            ))}
+            {items.map((it, i) => {
+              const badge = pickBadge(it)
+              return (
+                <PosterCard
+                  key={`${sidOf(it) || it.title}-${i}`}
+                  title={it.title}
+                  subtitle={subtitleOf(it)}
+                  badge={badge?.text}
+                  badgeKind={badge?.kind}
+                  badgeColors={badge?.colors}
+                  badgeOrientation={badge?.orientation}
+                  badgeIcon={badge?.icon}
+                  cover={img(it.cover_url)}
+                  hue={(i * 31 + 340) % 360}
+                  onClick={() => {
+                    const sid = it.series_id ?? it.id
+                    if (sid) navigate(`/series/${sid}`)
+                  }}
+                />
+              )
+            })}
           </div>
         )}
 

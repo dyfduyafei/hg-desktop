@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import {
   autoCheckOn,
+  BUILD_VERSION,
   checkUpdate,
+  downloadUpdate,
   getUpdatePromptMode,
+  installDownloadedUpdate,
   installUpdate,
   markNotified,
   setUpdatePromptMode,
@@ -11,16 +14,20 @@ import {
   type UpdateProgress,
   type UpdatePromptMode,
 } from './update'
+import { isDebugBuild } from './buildInfo'
 
 export type UpdateDialogStatus =
   | 'idle'
   | 'checking'
   | 'available'
   | 'downloading'
+  | 'ready'
   | 'installing'
   | 'restarting'
   | 'latest'
   | 'error'
+
+export type UpdateRetryAction = 'check' | 'download' | 'install' | 'restart'
 
 export type UpdateDialogState = {
   open: boolean
@@ -32,6 +39,10 @@ export type UpdateDialogState = {
   error: string
   manual: boolean
   promptMode: UpdatePromptMode
+  /** 失败后主按钮应重试的动作。 */
+  retryAction?: UpdateRetryAction
+  /** 仅开发环境的假更新演示：不调用真实更新器。 */
+  demo?: boolean
 }
 
 const initialState: UpdateDialogState = {
@@ -52,6 +63,14 @@ const listeners = new Set<() => void>()
 let lastSampleAt = 0
 let lastSampleDone = 0
 let speedEma = 0
+let demoTimer: ReturnType<typeof setInterval> | null = null
+
+function clearDemoTimer() {
+  if (demoTimer !== null) {
+    clearInterval(demoTimer)
+    demoTimer = null
+  }
+}
 
 function setState(patch: Partial<UpdateDialogState>) {
   state = { ...state, ...patch }
@@ -111,7 +130,13 @@ function recordProgress(p: UpdateProgress) {
   }
 
   const status: UpdateDialogStatus =
-    p.phase === 'restarting' ? 'restarting' : p.phase === 'installing' ? 'installing' : 'downloading'
+    p.phase === 'restarting'
+      ? 'restarting'
+      : p.phase === 'installing'
+        ? 'installing'
+        : p.phase === 'downloaded'
+          ? 'ready'
+          : 'downloading'
 
   setState({ progress: p, speedBps, etaSec, status })
 }
@@ -120,14 +145,18 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
   if (
     state.status === 'checking' ||
     state.status === 'downloading' ||
+    state.status === 'ready' ||
     state.status === 'installing' ||
     state.status === 'restarting'
   ) {
     return state.info
   }
 
-  if (!manual && !autoCheckOn()) return null
+  if (!manual) {
+    if (!autoCheckOn() || (await isDebugBuild())) return null
+  }
 
+  clearDemoTimer()
   setState({
     open: manual,
     status: 'checking',
@@ -136,6 +165,8 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
     progress: null,
     speedBps: 0,
     etaSec: null,
+    retryAction: undefined,
+    demo: false,
   })
 
   try {
@@ -162,20 +193,72 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
   } catch (error) {
     const message = String((error as Error)?.message || error).replace(/^Error:\s*/, '')
     if (manual) {
-      setState({ open: true, status: 'error', error: message, info: null })
+      setState({
+        open: true,
+        status: 'error',
+        error: message,
+        info: null,
+        retryAction: 'check',
+      })
     } else {
-      setState({ open: false, status: 'idle', error: message })
+      setState({ open: false, status: 'idle', error: message, retryAction: 'check' })
     }
     return null
   }
 }
 
 export function showUpdateDialog() {
+  if (
+    state.status === 'downloading' ||
+    state.status === 'installing' ||
+    state.status === 'restarting'
+  ) {
+    setState({ open: true })
+    return
+  }
+  if (state.status === 'ready') {
+    setState({ open: true, status: 'ready', error: '' })
+    return
+  }
+  if (state.status === 'error') {
+    setState({ open: true })
+    return
+  }
   if (state.info?.available) {
     setState({ open: true, status: 'available', error: '' })
     return
   }
   void checkForUpdate(true)
+}
+
+/** 仅开发环境使用：打开假更新弹窗，进度也全部在本地模拟。 */
+export function showDemoUpdateDialog() {
+  if (!import.meta.env.DEV) return
+  clearDemoTimer()
+  setState({
+    open: true,
+    status: 'available',
+    info: {
+      available: true,
+      current: BUILD_VERSION,
+      version: '1.0.3',
+      notes: [
+        '【界面演示】这是假更新数据，不会真实下载、安装或重启。',
+        '',
+        '· 标题栏更新入口改为浅色胶囊样式',
+        '· 推荐流补充演员/角色信息',
+        '· 优化 AI 内容声明与热评展示',
+      ].join('\n'),
+    },
+    progress: null,
+    speedBps: 0,
+    etaSec: null,
+    error: '',
+    manual: true,
+    promptMode: 'dialog',
+    retryAction: undefined,
+    demo: true,
+  })
 }
 
 export async function startInstall() {
@@ -187,11 +270,68 @@ export async function startInstall() {
     return
   }
 
+  if (state.demo) {
+    resetSpeedMeter()
+    clearDemoTimer()
+    const total = 15.7 * 1024 * 1024
+    let done = 0
+    setState({
+      open: true,
+      status: 'downloading',
+      error: '',
+      progress: { done: 0, total, percent: 0, installed: false, phase: 'downloading' },
+      speedBps: 0,
+      etaSec: null,
+    })
+
+    demoTimer = setInterval(() => {
+      done = Math.min(total, done + (0.35 + Math.random() * 0.75) * 1024 * 1024)
+      recordProgress({
+        done,
+        total,
+        percent: Math.round((done / total) * 100),
+        installed: false,
+        phase: 'downloading',
+      })
+
+      if (done < total) return
+      clearDemoTimer()
+      setState({
+        status: 'installing',
+        progress: { done: total, total, percent: 100, installed: false, phase: 'installing' },
+        speedBps: 0,
+        etaSec: null,
+      })
+
+      window.setTimeout(() => {
+        if (!state.demo) return
+        setState({
+          status: 'restarting',
+          progress: { done: total, total, percent: 100, installed: true, phase: 'restarting' },
+        })
+        window.setTimeout(() => {
+          setState({
+            open: false,
+            status: 'idle',
+            info: null,
+            progress: null,
+            speedBps: 0,
+            etaSec: null,
+            error: '',
+            demo: false,
+          })
+        }, 1400)
+      }, 1300)
+    }, 110)
+    return
+  }
+
   resetSpeedMeter()
   setState({
     open: true,
     status: 'downloading',
     error: '',
+    retryAction: 'install',
     progress: {
       done: 0,
       total: state.progress?.total ?? 0,
@@ -212,7 +352,8 @@ export async function startInstall() {
   }
 }
 
-export function dismissUpdateDialog() {
+/** 后台下载：立即收起弹窗，下载状态由标题栏胶囊承接；下载完成后停在 ready，不自动安装。 */
+export async function startBackgroundDownload() {
   if (
     state.status === 'downloading' ||
     state.status === 'installing' ||
@@ -220,6 +361,127 @@ export function dismissUpdateDialog() {
   ) {
     return
   }
+
+  const total = 15.7 * 1024 * 1024
+  resetSpeedMeter()
+  clearDemoTimer()
+  setState({
+    open: false,
+    status: 'downloading',
+    error: '',
+    retryAction: 'download',
+    progress: { done: 0, total, percent: 0, installed: false, phase: 'downloading' },
+    speedBps: 0,
+    etaSec: null,
+  })
+
+  if (state.demo) {
+    let done = 0
+    demoTimer = setInterval(() => {
+      done = Math.min(total, done + (0.45 + Math.random() * 0.85) * 1024 * 1024)
+      recordProgress({
+        done,
+        total,
+        percent: Math.round((done / total) * 100),
+        installed: false,
+        phase: 'downloading',
+      })
+      if (done >= total) {
+        clearDemoTimer()
+        setState({
+          open: false,
+          status: 'ready',
+          progress: { done: total, total, percent: 100, installed: false, phase: 'downloaded' },
+          speedBps: 0,
+          etaSec: null,
+        })
+      }
+    }, 110)
+    return
+  }
+
+  try {
+    await downloadUpdate(recordProgress)
+    setState({
+      open: false,
+      status: 'ready',
+      progress: {
+        done: state.progress?.total ?? total,
+        total: state.progress?.total ?? total,
+        percent: 100,
+        installed: false,
+        phase: 'downloaded',
+      },
+      speedBps: 0,
+      etaSec: null,
+    })
+  } catch (error) {
+    const message = String((error as Error)?.message || error).replace(/^Error:\s*/, '')
+    setState({ open: true, status: 'error', error: message, etaSec: null })
+  }
+}
+
+/** 安装已下载完成的更新包并重启；标题栏「重启更新」直接调用。 */
+export async function restartDownloadedUpdate() {
+  const canRetryInstall =
+    state.status === 'ready' ||
+    (state.status === 'error' && state.retryAction === 'restart')
+  if (!canRetryInstall) return
+
+  const total = state.progress?.total ?? 15.7 * 1024 * 1024
+  setState({
+    open: true,
+    status: 'installing',
+    error: '',
+    retryAction: 'restart',
+    progress: { done: total, total, percent: 100, installed: false, phase: 'installing' },
+    speedBps: 0,
+    etaSec: null,
+  })
+
+  if (state.demo) {
+    window.setTimeout(() => {
+      if (!state.demo) return
+      setState({
+        status: 'restarting',
+        progress: { done: total, total, percent: 100, installed: true, phase: 'restarting' },
+      })
+      window.setTimeout(() => {
+        setState({
+          open: false,
+          status: 'idle',
+          info: null,
+          progress: null,
+          speedBps: 0,
+          etaSec: null,
+          error: '',
+          demo: false,
+        })
+      }, 1400)
+    }, 1200)
+    return
+  }
+
+  try {
+    await installDownloadedUpdate(recordProgress)
+    setState({ status: 'restarting', etaSec: null })
+  } catch (error) {
+    const message = String((error as Error)?.message || error).replace(/^Error:\s*/, '')
+    setState({ open: true, status: 'error', error: message, etaSec: null })
+  }
+}
+
+/** 错误弹窗主按钮：按失败前所处阶段重试，避免安装失败时盲目重新下载。 */
+export function retryUpdateAction() {
+  if (state.retryAction === 'download') return startBackgroundDownload()
+  if (state.retryAction === 'restart') return restartDownloadedUpdate()
+  if (state.retryAction === 'check') return checkForUpdate(true)
+  return startInstall()
+}
+
+export function dismissUpdateDialog() {
+  // 下载中允许收起：下载任务继续，标题栏显示进度；安装/重启阶段不能中断。
+  if (state.status === 'installing' || state.status === 'restarting') return
   setState({ open: false })
 }
 

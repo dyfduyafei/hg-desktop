@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { pickBadge } from '../components/pickBadge'
 import { PosterCard } from '../components/PosterCard'
 import { PosterGridSkeleton } from '../components/PosterGridSkeleton'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type FilterRow, type ListItem } from '../api'
@@ -35,6 +36,77 @@ function mergeList(prev: ListItem[], page: ListItem[], reset: boolean) {
   return out
 }
 
+/** 21631202 -> 2163万；接口若已给「5946万」这类文案则只去掉末尾“热度”。 */
+function formatHeat(value?: string | number): string {
+  if (typeof value === 'string') {
+    const text = value.trim()
+    if (!text) return ''
+    if (/[万亿]/.test(text)) return text.replace(/热度$/, '').trim()
+    value = Number(text)
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return ''
+  if (value >= 1e8) return `${(value / 1e8).toFixed(1).replace(/\.0$/, '')}亿`
+  if (value >= 1e4) return `${Math.round(value / 1e4)}万`
+  return String(Math.round(value))
+}
+
+/** 折叠吸顶条按筛选行顺序拼出当前组合，例如「全部体裁 · 都市、反转 · 推荐」。 */
+function filterSummary(rows: FilterRow[], sel: Record<string, string[]>): string {
+  return rows
+    .map((row) => {
+      const values = sel[row.key] || []
+      const names = values
+        .map((v) => row.options.find((o) => o.value === v)?.name)
+        .filter((name): name is string => Boolean(name))
+      if (names.length > 0) return names.join('、')
+      // 官方顶栏排序默认文案是「推荐」，接口行名是「全部推荐」。
+      if (row.key === 'sort') return '推荐'
+      return row.name
+    })
+    .join(' · ')
+}
+
+type ActiveFilter = {
+  key: string
+  value: string
+  label: string
+  dimension: string
+}
+
+function collectActiveFilters(rows: FilterRow[], sel: Record<string, string[]>): ActiveFilter[] {
+  const out: ActiveFilter[] = []
+  for (const row of rows) {
+    const dimension = row.name.replace(/^全部/, '')
+    for (const value of sel[row.key] || []) {
+      const label = row.options.find((o) => o.value === value)?.name
+      if (label) out.push({ key: row.key, value, label, dimension })
+    }
+  }
+  return out
+}
+
+function defaultSummary(rows: FilterRow[]): string {
+  const labels = ['genre', 'category_dim_theme', 'sort'].map((key) => {
+    const row = rows.find((r) => r.key === key)
+    if (!row) return ''
+    if (key === 'category_dim_theme') return '全部分类'
+    if (key === 'sort') return '推荐'
+    return row.name
+  })
+  return labels.filter(Boolean).join(' · ') || '全部剧集'
+}
+
+function HeatGlyph() {
+  return (
+    <svg viewBox="3.3 1.1 9.7 12.2" width="9" height="11" aria-hidden="true">
+      <path
+        d="M8.5 1.6c2.5 2.3 3.4 4.1 3.4 6.1a3.6 3.6 0 1 1-7.2 0c0-1 .3-1.9.9-2.8.1 1 .5 1.6 1 1.9-.3-2 .3-3.4 1.9-5.2Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
 export function FindPage() {
   const refreshNonce = useRefreshNonce('find')
   const [rows, setRows] = useState<FilterRow[]>([])
@@ -44,6 +116,7 @@ export function FindPage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [folded, setFolded] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -72,16 +145,25 @@ export function FindPage() {
 
   const load = useCallback(async (s: Record<string, string[]>, next: 'reset' | 'more', cur: string) => {
     const mine = ++seq.current
+    const reset = next === 'reset'
     setLoading(true)
-    setError('')
+    if (reset) {
+      setError('')
+      setMoreError('')
+    } else {
+      setMoreError('')
+    }
     try {
-      const page = await api.theaterFilter(s, next === 'reset' ? '' : cur)
+      const page = await api.theaterFilter(s, reset ? '' : cur)
       if (mine !== seq.current) return
-      setItems((prev) => mergeList(prev, page.items ?? [], next === 'reset'))
+      setItems((prev) => mergeList(prev, page.items ?? [], reset))
       setCursor(page.cursor ?? '')
-      setHasMore(Boolean(page.has_more))
+      setHasMore(Boolean(page.has_more) && Boolean(page.cursor))
     } catch (e) {
-      if (mine === seq.current) setError(e instanceof Error ? e.message : String(e))
+      if (mine !== seq.current) return
+      const msg = e instanceof Error ? e.message : String(e)
+      if (reset) setError(msg)
+      else setMoreError(msg)
     } finally {
       if (mine === seq.current) setLoading(false)
     }
@@ -93,7 +175,7 @@ export function FindPage() {
     return () => window.clearTimeout(t)
   }, [sel, load, refreshNonce])
 
-  // 往下滚自动收起条件，回到顶部再展开（带时间锁防抖）
+  // 往下滚自动收起条件，回到顶部再展开（带时间锁防抖）；分页由底部哨兵处理
   const foldLock = useRef(0)
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
@@ -106,8 +188,31 @@ export function FindPage() {
       foldLock.current = now
       setFolded(false)
     }
-    if (loading || !hasMore) return
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 420) void load(sel, 'more', cursor)
+  }
+
+  const collapsePanel = () => {
+    foldLock.current = Date.now()
+    setFolded(true)
+  }
+
+  const expandPanel = () => {
+    foldLock.current = Date.now() + 700
+    setFolded(false)
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    })
+  }
+
+  const removeFilter = (key: string, value: string) => {
+    setSel((prev) => {
+      const cur = prev[key] || []
+      return { ...prev, [key]: cur.filter((v) => v !== value) }
+    })
+  }
+
+  const loadMore = () => {
+    if (loading || !hasMore || !cursor) return
+    void load(sel, 'more', cursor)
   }
 
   const pick = (key: string, value: string) => {
@@ -119,28 +224,78 @@ export function FindPage() {
   }
 
   const activeCount = Object.values(sel).reduce((n, v) => n + v.length, 0)
+  const activeChips = rows.length > 0 ? collectActiveFilters(rows, sel) : []
+  const summary = rows.length > 0 ? filterSummary(rows, sel) : ''
+  const placeholderSummary = rows.length > 0 ? defaultSummary(rows) : '全部剧集'
 
   return (
     <div className={base.page}>
       <div className={`${base.scroll} scroll-area`} ref={scrollRef} onScroll={onScroll}>
         <div className={css.top}>
           <h1 className={base.title}>筛选</h1>
-          <button className={css.fold} onClick={() => setFolded((v) => !v)}>
-            {folded ? '展开' : '收起'}
-            <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
-              <path d={folded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="2" />
-            </svg>
-          </button>
+          {!folded && (
+            <button className={css.fold} onClick={collapsePanel}>
+              收起
+              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
+                <path
+                  d="m6 15 6-6 6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
         </div>
 
         {folded ? (
           <div className={css.brief}>
-            {activeCount > 0 ? `已选 ${activeCount} 项条件` : '全部剧集'}
+            <span className={css.briefIcon} aria-hidden>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 6h16l-6.1 6.8v4.7L10.1 19v-6.2L4 6Z" strokeLinejoin="round" />
+              </svg>
+            </span>
+
+            <div className={css.briefChips} title={activeCount > 0 ? summary : placeholderSummary}>
+              {activeChips.length > 0 ? (
+                activeChips.map((item) => (
+                  <span className={css.activeChip} key={`${item.key}-${item.value}`}>
+                    <span>{item.label}</span>
+                    <button
+                      type="button"
+                      aria-label={`移除${item.dimension}${item.label}`}
+                      onClick={() => removeFilter(item.key, item.value)}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))
+              ) : (
+                <span className={css.placeholder}>{placeholderSummary}</span>
+              )}
+            </div>
+
             {activeCount > 0 && (
               <button className={css.reset} onClick={() => setSel({})}>
                 清空
               </button>
             )}
+            <button className={css.briefToggle} onClick={expandPanel}>
+              展开
+              {activeCount > 0 && <i className={css.count}>{activeCount}</i>}
+              <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
+                <path
+                  d="m6 9 6 6 6-6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
           </div>
         ) : (
           <div className={css.rows}>
@@ -185,14 +340,42 @@ export function FindPage() {
           <div className={base.grid}>
             {items.map((it, i) => {
               const sid = it.series_id ?? it.id
+              const badge = pickBadge(it, { hotAt: 20_000_000 })
+              const heat = formatHeat(it.heat) || formatHeat(it.heat_text)
+              const season = it.season_text?.trim()
+              const category = (it.categories ?? []).find(Boolean)
+              const segments: ReactNode[] = []
+
+              if (season) segments.push(season)
+              if (heat) {
+                segments.push(
+                  <span className={css.heat} key="heat">
+                    <HeatGlyph />
+                    {heat}
+                  </span>,
+                )
+              }
+              if (category) segments.push(category)
+
+              const subtitle = segments.length
+                ? segments.map((segment, idx) => (
+                    <Fragment key={idx}>
+                      {idx > 0 && <i className={css.metaDot}>·</i>}
+                      {segment}
+                    </Fragment>
+                  ))
+                : undefined
+
               return (
                 <PosterCard
                   key={`${sid ?? it.title}-${i}`}
                   title={it.title}
-                  // 剧名下面只挂题材标签，不报集数（跟新剧页一致）
-                  subtitle={(it.categories ?? []).filter(Boolean).slice(0, 2).join(' · ')}
-                  badge={pickBadge(it, { hotAt: 20_000_000 })?.text}
-                  badgeKind={pickBadge(it, { hotAt: 20_000_000 })?.kind}
+                  subtitle={subtitle}
+                  badge={badge?.text}
+                  badgeKind={badge?.kind}
+                  badgeColors={badge?.colors}
+                  badgeOrientation={badge?.orientation}
+                  badgeIcon={badge?.icon}
                   cover={img(it.cover_url)}
                   hue={(i * 31 + 340) % 360}
                   onClick={() => sid && navigate(`/series/${sid}`)}
@@ -202,13 +385,15 @@ export function FindPage() {
           </div>
         )}
 
-        {loading && items.length > 0 && <p className={base.more}>加载中…</p>}
         {!loading && !error && items.length === 0 && <p className={base.more}>没有符合条件的剧</p>}
-        {!loading && items.length > 0 && (
-          <p className={base.more}>
-            已加载 {items.length} 条{hasMore ? '' : ' · 没有更多了'}
-          </p>
-        )}
+
+        <InfiniteLoader
+          count={items.length}
+          hasMore={hasMore}
+          loading={loading}
+          error={items.length > 0 ? moreError : ''}
+          onLoad={loadMore}
+        />
       </div>
     </div>
   )

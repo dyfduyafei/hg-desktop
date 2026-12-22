@@ -338,19 +338,35 @@
 
 .cacheSelect {
   flex: 0 0 auto;
-  height: 30px;
-  padding: 0 28px 0 12px;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 31px;
+  padding: 0 9px 0 12px;
+  border-radius: 8px;
   border: 1px solid var(--line);
-  background: var(--bg-elevated);
+  background: var(--bg-sunken);
   color: var(--text-2);
   font-size: 12px;
+  line-height: 1;
   outline: none;
   cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.cacheSelect:hover:not(:disabled) {
+.cacheSelect svg {
+  flex: 0 0 auto;
+  opacity: 0.55;
+  transition: transform 0.16s ease;
+}
+.cacheSelect:hover:not(:disabled),
+.cacheSelectOpen {
   color: var(--text);
   background: var(--bg-hover);
+  border-color: var(--line-strong);
+}
+.cacheSelectOpen svg {
+  transform: rotate(180deg);
 }
 .cacheSelect:focus-visible {
   border-color: var(--line-strong);
@@ -358,6 +374,50 @@
 .cacheSelect:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.cacheMenu {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(340px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+}
+.cacheOption {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+}
+.cacheOption:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cacheOptionSelected {
+  color: var(--text);
+  font-weight: 600;
+}
+.cacheOptionSelected svg {
+  flex: 0 0 auto;
+  color: var(--text);
 }
 
 .switchDisabled {

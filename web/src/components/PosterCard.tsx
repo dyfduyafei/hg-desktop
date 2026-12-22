@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import css from './PosterCard.module.css'
+import { gradientFromColors } from './pickBadge'
 
 export interface PosterCardProps {
   title: string
-  subtitle?: string
+  subtitle?: ReactNode
   /** 副标题右边贴边的补充信息（我的页历史：观看时间） */
   subRight?: string
   /** 0~1，封面底部一条细进度（我的页历史：看到第几集 / 共几集） */
@@ -10,11 +12,17 @@ export interface PosterCardProps {
   /** 封面左下角一行信息（我的页预约：932万期待 / N热度） */
   foot?: string
   badge?: string
+  /** 接口下发的角标渐变；仅在有值时覆盖本地截图校准配色 */
+  badgeColors?: string[]
+  /** 接口渐变方向（Android GradientDrawable orientation ordinal） */
+  badgeOrientation?: number
+  /** 接口下发的角标图标 */
+  badgeIcon?: string
   /**
    * 角标配色：first=金（红果首发）/ hot=橙红（爆剧）/ fresh=青绿（新剧）
    * / kind=黑玻璃小标签（我的页「真人剧」）/ kindAi=同款再透一档（「AI剧」）
    */
-  badgeKind?: 'first' | 'hot' | 'fresh' | 'kind' | 'kindAi'
+  badgeKind?: 'first' | 'hot' | 'fresh' | 'server' | 'kind' | 'kindAi'
   /** 占位封面的色相（没有封面图时用渐变顶着） */
   hue?: number
   /** 真实封面地址（走内核 /api/img 代理后已经是可直连的 URL） */
@@ -39,12 +47,17 @@ export function PosterCard({
   progress,
   foot,
   badge,
+  badgeColors,
+  badgeOrientation,
+  badgeIcon,
   badgeKind,
   hue = 350,
   cover,
   onClick,
   action,
 }: PosterCardProps) {
+  const serverBadgeGradient = gradientFromColors(badgeColors, badgeOrientation)
+
   return (
     <div
       className={`${css.card} ${onClick ? css.clickable : ''}`}
@@ -78,7 +91,11 @@ export function PosterCard({
                   ? `${css.badge} ${css[`badge_${badgeKind}`]}`
                   : css.badge
             }
+            style={serverBadgeGradient ? { background: serverBadgeGradient } : undefined}
           >
+            {badgeIcon && (
+              <img className={css.badgeIcon} src={badgeIcon} alt="" draggable={false} />
+            )}
             {badge}
           </span>
         )}

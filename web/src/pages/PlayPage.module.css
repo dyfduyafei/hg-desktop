@@ -26,12 +26,12 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  /* 上/下/右留 12 画布边距；左 0：root 的 left=80 已含导航右缘 12 呼吸。
+  /* 上/下/右留 12 画布边距，保证四角圆角和投影完整显示；左 0：root 的 left=80 已含导航右缘 12 呼吸。
      右侧 12 同时是抽屉关闭时的窗边距、打开时与抽屉之间的灰缝。 */
   margin: var(--canvas-pad) var(--canvas-pad) var(--canvas-pad) 0;
   background: #000;
-  border-radius: var(--canvas-radius);
-  box-shadow: var(--shadow-canvas);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-float);
   overflow: hidden;
 }
 
@@ -50,7 +50,7 @@
   width: calc(348px + var(--canvas-pad));
 }
 
-/* 上/右/下各留 12 画布边距，同时作为抽屉投影的绘制 gutter；
+/* 上/右/下各留 12 画布边距，作为抽屉圆角与投影的绘制 gutter；
    固定宽度，外层收窄时整体被裁，不会出现 padding 残留宽度。 */
 .sidePad {
   width: calc(348px + var(--canvas-pad));
@@ -61,8 +61,6 @@
 
 .sidePad > * {
   height: 100%;
-  border-radius: var(--canvas-radius);
-  box-shadow: var(--shadow-canvas);
 }
 
 /* 开发选项「显示参考线」：把播放器与抽屉的中间分界画成红线（仅抽屉展开时） */
@@ -302,35 +300,85 @@
 .hudHeat {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 5px;
+  padding: 5px 9px 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 9px;
-  background: rgba(0, 0, 0, 0.42);
+  background: linear-gradient(90deg, rgba(190, 91, 22, 0.94), rgba(104, 117, 112, 0.88));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(8px);
   color: #fff;
   font-size: 12px;
+  font-weight: 650;
   line-height: 1.2;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: filter 0.15s ease;
 }
 
 .hudHeat:hover {
-  background: rgba(0, 0, 0, 0.62);
+  filter: brightness(1.08);
+}
+
+/* 接口渐变自带半透明边界时，不再叠加本地描边，避免颜色边缘发灰 */
+.hudHeat[data-server-colors='true'] {
+  border-color: transparent;
 }
 
 .hudHeatIc {
-  font-size: 12px;
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.hudHeatArrow {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  margin-left: 1px;
+  opacity: 0.86;
 }
 
 .hudTitleRow {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
+  min-width: 0;
+}
+
+.hudBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+.hudBadge[data-kind='hot'] {
+  background: linear-gradient(120deg, #ff7a68, #ff2e55);
+}
+
+.hudBadge[data-kind='fresh'] {
+  background: linear-gradient(120deg, #1bd39a, #06a878);
+}
+
+.hudBadge[data-kind='first'] {
+  background: linear-gradient(120deg, #ffe08a, #f2a52b);
+  color: #6b3a00;
+  text-shadow: none;
 }
 
 .hudTitle {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -391,16 +439,18 @@
   cursor: pointer;
 }
 
-.hudHotTag {
+.hudHotFlame {
   flex: none;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: #ff2d55;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.9;
+}
+
+.hudHotFlame svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
 }
 
 .hudHotText {
@@ -1374,6 +1424,13 @@
 
   .hudTitle {
     font-size: 14.5px;
+  }
+
+  .hudBadge {
+    height: 18px;
+    padding: 0 6px;
+    font-size: 10px;
+    line-height: 18px;
   }
 }
 

@@ -72,23 +72,172 @@
   font-weight: 600;
 }
 
-/* 收起后的摘要条 */
+/* 上滑收起后的吸顶条件条：已选项以可删除胶囊横滑展示 */
 .brief {
+  position: sticky;
+  top: 6px;
+  z-index: 8;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0 0 16px;
-  padding: 10px 14px;
-  border-radius: var(--r-md);
+  padding: 7px 8px 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   font-size: 12.5px;
   color: var(--text-2);
-  background: var(--bg-sunken);
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  box-shadow: var(--shadow-panel);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+
+.briefIcon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+}
+
+.briefChips {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  line-height: 1.4;
+}
+.briefChips::-webkit-scrollbar {
+  display: none;
+}
+
+.placeholder {
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
+.activeChip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+  height: 26px;
+  padding: 0 5px 0 10px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.activeChip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activeChip button {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.72;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.activeChip button:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .reset {
+  flex: 0 0 auto;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--text-2);
+  background: transparent;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 .reset:hover {
-  text-decoration: underline;
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--bg-hover);
+}
+
+.briefToggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.briefToggle:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.briefToggle svg {
+  display: block;
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .briefIcon {
+    display: none;
+  }
+  .brief {
+    gap: 6px;
+    padding-left: 9px;
+  }
+}
+
+/* 标题下元信息：火苗热度 / 季信息 / 分类，分隔点由 JS 插入 */
+.metaDot {
+  margin: 0 5px;
+  font-style: normal;
+  opacity: 0.58;
+}
+
+.heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.heat svg {
+  flex: 0 0 auto;
+  margin-top: -1px;
 }

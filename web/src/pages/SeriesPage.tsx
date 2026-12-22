@@ -74,6 +74,21 @@ function views(n?: number) {
 }
 
 /**
+ * 是否为待上线剧。
+ * 注意不能用 /0\s*集/：「全1000集」末尾也包含“0集”，必须取完整数字。
+ */
+function isUpcomingSeries(
+  d: Pick<SeriesDetail, 'right_text' | 'episode_count' | 'play_count' | 'status'>,
+  episodeCount: number,
+) {
+  const textEpisodeCount = d.right_text?.match(/(\d+)\s*集/)?.[1]
+  if (textEpisodeCount !== undefined) return Number(textEpisodeCount) === 0
+
+  if (episodeCount > 0 || d.episode_count || d.play_count || d.status === 1) return false
+  return true
+}
+
+/**
  * 详情页：封面 + 信息 + 选集 + 相关推荐。
  * 数据一次拉齐（主体 / 分集 / 相关），换剧时按 id 重新拉，靠 KeepAlive 保住滚动位置。
  */
@@ -178,9 +193,7 @@ export function SeriesPage() {
 
         // 待上线剧：上游没有单剧预约统计接口，从「我的预约-待上线」里按 id 匹配期待人数。
         const epItems = e.items ?? []
-        const isUpcoming =
-          /0\s*集/.test(d.right_text || '') ||
-          (epItems.length === 0 && !d.episode_count && !d.play_count)
+        const isUpcoming = isUpcomingSeries(d, epItems.length)
         if (isUpcoming) {
           void (async () => {
             let cursor = ''
@@ -457,10 +470,8 @@ export function SeriesPage() {
 
   // 点赞：剧详情不回填剧级 digg，取各集最高点赞（首集通常即官方标题旁的计数口径）。
   const likeCount = eps.reduce((m, e) => Math.max(m, e.digg_count || 0), 0)
-  // 待上线：上游用「全0集」或无集数/无播放量表示，此时改展示预约与档期。
-  const upcoming =
-    /0\s*集/.test(detail.right_text || '') ||
-    (eps.length === 0 && !detail.episode_count && !detail.play_count)
+  // 待上线：明确是 0 集，或无集数/播放量/已上线状态时才展示预约与档期。
+  const upcoming = isUpcomingSeries(detail, eps.length)
   const reserveNum = (() => {
     const m = reserveText.match(/([\d.]+)\s*(万|亿|w|W)?/)
     if (!m) return reserveText
@@ -629,8 +640,13 @@ export function SeriesPage() {
                 <div className={css.epGrid}>
                   {shown.map((ep) => {
                     const pct = epPct(ep)
+                    const active = resumeEp === ep.number
                     return (
-                      <button key={ep.id} className={css.ep} onClick={() => play(ep.number)}>
+                      <button
+                        key={ep.id}
+                        className={active ? `${css.ep} ${css.epOn}` : css.ep}
+                        onClick={() => play(ep.number)}
+                      >
                         <span className={css.epNum}>{ep.number}</span>
                         {pct > 0 && (
                           <i

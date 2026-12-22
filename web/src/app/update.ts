@@ -28,7 +28,7 @@ export type UpdateRecord = {
   error?: string
 }
 
-export type UpdatePhase = 'downloading' | 'installing' | 'restarting'
+export type UpdatePhase = 'downloading' | 'downloaded' | 'installing' | 'restarting'
 
 export type UpdateProgress = {
   done: number
@@ -124,8 +124,8 @@ function normalizeProgress(raw: unknown): UpdateProgress {
   const done = Number(p.done ?? 0) || 0
   const total = Number(p.total ?? 0) || 0
   const installed = Boolean(p.installed)
-  const phase =
-    p.phase === 'installing' || p.phase === 'restarting'
+  const phase: UpdatePhase =
+    p.phase === 'installing' || p.phase === 'restarting' || p.phase === 'downloaded'
       ? p.phase
       : installed
         ? 'restarting'
@@ -139,7 +139,7 @@ function normalizeProgress(raw: unknown): UpdateProgress {
     percent:
       total > 0
         ? Math.min(100, Math.round((done / total) * 100))
-        : phase === 'installing' || phase === 'restarting'
+        : phase === 'installing' || phase === 'restarting' || phase === 'downloaded'
           ? 100
           : 0,
   }
@@ -166,6 +166,63 @@ export async function installUpdate(onProgress?: (p: UpdateProgress) => void): P
 
   try {
     await api.invoke('update_install', {})
+  } finally {
+    if (timer) window.clearInterval(timer)
+  }
+}
+
+/** 仅下载并校验更新包，不立即安装；进度靠轮询 update_progress。 */
+export async function downloadUpdate(onProgress?: (p: UpdateProgress) => void): Promise<void> {
+  const api = internals()
+  if (!api) throw new Error('浏览器预览里不支持下载更新，请在客户端里操作')
+
+  let timer = 0
+  if (onProgress) {
+    const poll = async () => {
+      try {
+        const raw = await api.invoke('update_progress')
+        onProgress(normalizeProgress(raw))
+      } catch {
+        /* 下载过程中 IPC 偶发失败时忽略，下一次轮询继续 */
+      }
+    }
+    timer = window.setInterval(poll, 250)
+    void poll()
+  }
+
+  try {
+    await api.invoke('update_download', {})
+    if (onProgress) {
+      onProgress(normalizeProgress(await api.invoke('update_progress')))
+    }
+  } finally {
+    if (timer) window.clearInterval(timer)
+  }
+}
+
+/** 安装已经通过 update_download 下载好的更新包，随后由原生侧重启。 */
+export async function installDownloadedUpdate(
+  onProgress?: (p: UpdateProgress) => void,
+): Promise<void> {
+  const api = internals()
+  if (!api) throw new Error('浏览器预览里不支持安装更新，请在客户端里操作')
+
+  let timer = 0
+  if (onProgress) {
+    const poll = async () => {
+      try {
+        const raw = await api.invoke('update_progress')
+        onProgress(normalizeProgress(raw))
+      } catch {
+        /* 客户端正要重启时 IPC 会失败，忽略 */
+      }
+    }
+    timer = window.setInterval(poll, 250)
+    void poll()
+  }
+
+  try {
+    await api.invoke('update_install_downloaded', {})
   } finally {
     if (timer) window.clearInterval(timer)
   }

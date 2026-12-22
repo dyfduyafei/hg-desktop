@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 import { navigate } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { api, img, type RankBoard, type RankContent, type RankItem, type RankPeriod } from '../api'
@@ -51,6 +52,19 @@ function fmtNum(n: number) {
   return String(n)
 }
 
+/** 榜单翻页按剧集 ID 去重；没有 series_id 的特殊行不参与去重 */
+function mergeRankItems(prev: RankItem[], page: RankItem[], reset: boolean) {
+  const out = reset ? [] : prev.slice()
+  const seen = new Set(out.map((it) => String(it.series_id ?? '')).filter(Boolean))
+  for (const it of page) {
+    const key = String(it.series_id ?? '')
+    if (key && seen.has(key)) continue
+    if (key) seen.add(key)
+    out.push(it)
+  }
+  return out
+}
+
 export function RankPage() {
   const refreshNonce = useRefreshNonce('rank')
   // 预约榜/预告行的「预约」按钮：跟新剧页共用一份本机记录
@@ -64,6 +78,7 @@ export function RankPage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [histOpen, setHistOpen] = useState(false)
   const [histYear, setHistYear] = useState('')
   const histRef = useRef<HTMLDivElement | null>(null)
@@ -73,22 +88,31 @@ export function RankPage() {
   const load = useCallback(
     async (c: string, b: string, next: 'reset' | 'more', cur: string, per = '') => {
       const mine = ++seq.current
+      const reset = next === 'reset'
       setLoading(true)
-      setError('')
+      if (reset) {
+        setError('')
+        setMoreError('')
+      } else {
+        setMoreError('')
+      }
       try {
-        const res = await api.rank(c, b, next === 'reset' ? '' : cur, per)
+        const res = await api.rank(c, b, reset ? '' : cur, per)
         if (mine !== seq.current) return
         // 演员榜上游给的是演员行，没有 series_id，这里整块不收
         const list = (res.contents || []).filter((x) => x.id !== 'actors')
         if (list.length > 0) setContents(list)
-        setItems((prev) => (next === 'reset' ? res.items ?? [] : [...prev, ...(res.items ?? [])]))
+        setItems((prev) => mergeRankItems(prev, res.items ?? [], reset))
         setContent(res.content || c)
         setBoard(res.board || b)
         setPeriod(res.period || '')
         setCursor(res.cursor ?? '')
-        setHasMore(Boolean(res.has_more))
+        setHasMore(Boolean(res.has_more) && Boolean(res.cursor))
       } catch (e) {
-        if (mine === seq.current) setError(e instanceof Error ? e.message : String(e))
+        if (mine !== seq.current) return
+        const msg = e instanceof Error ? e.message : String(e)
+        if (reset) setError(msg)
+        else setMoreError(msg)
       } finally {
         if (mine === seq.current) setLoading(false)
       }
@@ -170,10 +194,9 @@ export function RankPage() {
     void load(content, board, 'reset', '', id)
   }
 
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget
-    if (loading || !hasMore) return
-    if (el.scrollTop + el.clientHeight > el.scrollHeight - 420) void load(content, board, 'more', cursor, period)
+  const loadMore = () => {
+    if (loading || !hasMore || !cursor) return
+    void load(content, board, 'more', cursor, period)
   }
 
   return (
@@ -234,7 +257,7 @@ export function RankPage() {
             ))}
         </aside>
 
-        <div className={`${css.main} scroll-area`} ref={scrollRef} onScroll={onScroll}>
+        <div className={`${css.main} scroll-area`} ref={scrollRef}>
           <div className={css.boardHead}>
             <h2>{boardName || '排行榜'}</h2>
             <span>{desc ? `${todayLabel()} · ${desc}` : todayLabel()}</span>
@@ -421,13 +444,16 @@ export function RankPage() {
               ))}
           </div>
 
-          {loading && items.length > 0 && <p className={base.more}>加载中…</p>}
           {!loading && items.length === 0 && !error && <p className={base.more}>这个榜还没有内容</p>}
-          {!loading && items.length > 0 && (
-            <p className={base.more}>
-              已加载 {items.length} 条{hasMore ? '' : ' · 已经到底了'}
-            </p>
-          )}
+
+          <InfiniteLoader
+            count={items.length}
+            hasMore={hasMore}
+            loading={loading}
+            error={items.length > 0 ? moreError : ''}
+            onLoad={loadMore}
+            endText="已经到底了"
+          />
         </div>
       </div>
     </div>

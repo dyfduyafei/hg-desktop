@@ -219,11 +219,31 @@ fn sidecar_path() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.exists())
 }
 
+fn debug_default_data_dir() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) || env::var_os("HG_DATA_DIR").is_some() {
+        return None;
+    }
+    let home = env::var_os("HOME")?;
+    Some(
+        PathBuf::from(home)
+            .join("Library/Application Support")
+            .join("HG Desktop Debug"),
+    )
+}
+
 fn data_dir_candidates() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Some(dir) = env::var_os("HG_DATA_DIR") {
         dirs.push(PathBuf::from(dir));
     }
+
+    if cfg!(debug_assertions) {
+        if let Some(dir) = debug_default_data_dir() {
+            dirs.push(dir);
+        }
+        return dirs;
+    }
+
     if let Some(home) = env::var_os("HOME") {
         let support = PathBuf::from(home).join("Library/Application Support");
         dirs.push(support.join("HG Desktop"));
@@ -306,6 +326,10 @@ fn spawn_core() -> Result<(Child, String), String> {
     let bin = sidecar_path().ok_or_else(|| "找不到 hongguo-core sidecar".to_string())?;
     let exe_dir = bin.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let mut cmd = Command::new(&bin);
+    if let Some(dir) = debug_default_data_dir() {
+        fs::create_dir_all(&dir).ok();
+        cmd.env("HG_DATA_DIR", dir);
+    }
     cmd.arg("-port").arg("0");
     if let Some(ffmpeg) = resolve_ffmpeg(&exe_dir) {
         cmd.arg("-ffmpeg").arg(ffmpeg);
@@ -395,6 +419,26 @@ fn core_diagnostics(state: tauri::State<'_, CoreState>) -> CoreDiagnostics {
     }
 }
 
+#[derive(serde::Serialize)]
+struct BuildInfo {
+    debug: bool,
+    profile: &'static str,
+    data_dir: String,
+}
+
+#[tauri::command]
+fn build_info() -> BuildInfo {
+    BuildInfo {
+        debug: cfg!(debug_assertions),
+        profile: if cfg!(debug_assertions) { "debug" } else { "release" },
+        data_dir: data_dir_candidates()
+            .into_iter()
+            .next()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default(),
+    }
+}
+
 /// 没显式给地址时用的默认更新源（GitHub Release 里 CI 生成的 latest.json）
 const DEFAULT_UPDATE_URL: &str =
     "https://github.com/dyfduyafei/hg-desktop/releases/latest/download/latest.json";
@@ -414,6 +458,8 @@ struct UpdateProgressInner {
     total: u64,
     installed: bool,
     phase: String,
+    /// 已下载并通过签名校验、等待用户点击重启安装的更新信息与安装包字节。
+    package: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
 }
 
 #[derive(Default)]
@@ -519,6 +565,89 @@ async fn update_install(
     app.restart();
 }
 
+/// 仅下载并校验更新包，不替换应用、不重启；完成后由前端显示「重启更新」。
+#[tauri::command]
+async fn update_download(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+    endpoint: Option<String>,
+) -> Result<String, String> {
+    let url = update_endpoint(endpoint)?;
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| format!("{e}"))?
+        .build()
+        .map_err(|e| format!("{e}"))?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| format!("{e}"))?
+        .ok_or_else(|| "已经是最新版本".to_string())?;
+
+    let prog = &state.0;
+    if let Ok(mut g) = prog.lock() {
+        *g = UpdateProgressInner {
+            phase: "downloading".to_string(),
+            ..UpdateProgressInner::default()
+        };
+    }
+
+    let bytes = update
+        .download(
+            |chunk, total| {
+                if let Ok(mut g) = prog.lock() {
+                    g.done += chunk as u64;
+                    g.total = total.unwrap_or(0) as u64;
+                    g.phase = "downloading".to_string();
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| format!("{e}"))?;
+
+    let version = update.version.clone();
+    if let Ok(mut g) = prog.lock() {
+        g.done = bytes.len() as u64;
+        if g.total == 0 {
+            g.total = bytes.len() as u64;
+        }
+        g.phase = "downloaded".to_string();
+        g.package = Some((update, bytes));
+    }
+    Ok(version)
+}
+
+/// 安装 update_download 已缓存的更新包，然后重启。
+#[tauri::command]
+async fn update_install_downloaded(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<(), String> {
+    let (update, bytes) = {
+        let g = state.0.lock().map_err(|e| format!("{e}"))?;
+        let package = g
+            .package
+            .as_ref()
+            .ok_or_else(|| "更新包尚未下载完成".to_string())?;
+        package.clone()
+    };
+
+    if let Ok(mut g) = state.0.lock() {
+        g.phase = "installing".to_string();
+    }
+
+    update.install(&bytes).map_err(|e| format!("{e}"))?;
+
+    if let Ok(mut g) = state.0.lock() {
+        g.package = None;
+        g.installed = true;
+        g.phase = "restarting".to_string();
+    }
+    app.restart();
+}
+
 /// 进度查询：已下字节、总大小、是否装完、当前阶段
 #[tauri::command]
 fn update_progress(state: tauri::State<'_, UpdateState>) -> UpdateProgressDto {
@@ -574,6 +703,8 @@ fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             if let Some(main_window) = app.get_webview_window("main") {
+                #[cfg(debug_assertions)]
+                let _ = main_window.set_title("HG Desktop Debug");
                 schedule_traffic_light_alignment(app.handle().clone(), main_window);
             }
 
@@ -607,8 +738,11 @@ fn main() {
             set_window_alpha,
             core_url,
             core_diagnostics,
+            build_info,
             update_check,
             update_install,
+            update_download,
+            update_install_downloaded,
             update_progress
         ])
         .run(tauri::generate_context!())

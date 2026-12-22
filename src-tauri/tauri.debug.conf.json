@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HG Desktop Debug",
+  "identifier": "com.local.hgdesktop.debug",
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}
