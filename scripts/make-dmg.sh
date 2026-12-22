@@ -17,14 +17,26 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
-APP="$ROOT/src-tauri/target/release/bundle/macos/HG Desktop.app"
 CONF="$ROOT/src-tauri/tauri.conf.json"
 
 VERSION="${1:-$(python3 -c 'import json;print(json.load(open("'"$CONF"'"))["version"])')}"
+# 第二个参数指定架构：aarch64（默认，Apple Silicon）或 x86_64（Intel）
+ARCH="${2:-aarch64}"
+case "$ARCH" in
+  aarch64|x86_64) ;;
+  *) echo "架构只支持 aarch64 或 x86_64，收到：$ARCH" >&2; exit 1 ;;
+esac
+
+if [[ "$ARCH" == "aarch64" ]]; then
+  BUNDLE_DIR="$ROOT/src-tauri/target/release/bundle"
+else
+  BUNDLE_DIR="$ROOT/src-tauri/target/$ARCH-apple-darwin/release/bundle"
+fi
+APP="$BUNDLE_DIR/macos/HG Desktop.app"
 
 if [[ ! -d "$APP" ]]; then
   echo "找不到已构建的 app：$APP" >&2
-  echo "先执行：npm run tauri build" >&2
+  echo "先执行：npm run tauri build -- --target $ARCH-apple-darwin" >&2
   exit 1
 fi
 
@@ -36,12 +48,18 @@ if [[ "$APP_VERSION" != "$VERSION" ]]; then
 fi
 
 OUT_DIR="$ROOT/dist-release/$VERSION"
-OUT="$OUT_DIR/hg-desktop-$VERSION-aarch64.dmg"
+OUT="$OUT_DIR/hg-desktop-$VERSION-$ARCH.dmg"
 STAGE=$(mktemp -d /tmp/hg-dmg-stage.XXXXXX)
-trap 'rm -rf "$STAGE"' EXIT
+MOUNT_PT="$STAGE-mnt"
+mkdir -p "$MOUNT_PT"
+cleanup() {
+  hdiutil detach -quiet "$MOUNT_PT" 2>/dev/null || true
+  rm -rf "$STAGE" "$MOUNT_PT"
+}
+trap cleanup EXIT
 
 mkdir -p "$OUT_DIR"
-echo "暂存目录：$STAGE"
+echo "暂存目录：${STAGE}（${ARCH}）"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 
@@ -49,15 +67,14 @@ echo "生成镜像：$OUT"
 hdiutil create -quiet -volname "HG Desktop" -srcfolder "$STAGE" -ov -format UDZO "$OUT"
 
 # 挂起来确认链接和版本都在
-MOUNT="/Volumes/HG Desktop"
-hdiutil attach -quiet -nobrowse "$OUT"
-if [[ -L "$MOUNT/Applications" ]]; then
+hdiutil attach -quiet -nobrowse -mountpoint "$MOUNT_PT" "$OUT"
+if [[ -L "$MOUNT_PT/Applications" ]]; then
   echo "✓ 已含 Applications 拖拽链接"
 else
   echo "✗ 缺少 Applications 链接" >&2
 fi
-ls -la "$MOUNT"
-hdiutil detach -quiet "$MOUNT"
+/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$MOUNT_PT/HG Desktop.app/Contents/Info.plist"
+hdiutil detach -quiet "$MOUNT_PT"
 
 ls -lh "$OUT"
 echo "完成。这个 DMG 只用于手动安装，不参与在线更新。"
