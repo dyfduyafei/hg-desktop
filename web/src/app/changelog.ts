@@ -79,6 +79,15 @@ const notes0111: ReleaseNote[] = [
 const notes0112Full: ReleaseNote[] = [...notes0112, ...notes0111]
 
 export const RELEASE_CHANGELOG: Record<string, ReleaseNote[]> = {
+  '1.0.4': [
+    {
+      title: '在线更新验证',
+      items: [
+        '本版为在线更新流程验证版，功能与 v1.0.3 一致。',
+        '验证内容：检查更新、下载更新包、标题栏与弹窗进度、下载完成后重启安装。',
+      ],
+    },
+  ],
   '1.0.3': [
     {
       title: '选集',
