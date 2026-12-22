@@ -157,8 +157,9 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
   }
 
   clearDemoTimer()
+  // 手动检查也只做静默查询：结果回写到设置页「关于」行，不打断当前操作。
   setState({
-    open: manual,
+    open: false,
     status: 'checking',
     error: '',
     manual,
@@ -173,18 +174,19 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
     const info = await checkUpdate()
 
     if (info.available && info.version) {
-      const shouldAutoPopup = state.promptMode === 'dialog' && shouldNotify(info.version)
-      if (manual || shouldAutoPopup) {
+      // 只有「自动检查 + 用户选了自动弹窗」才弹；手动检查一律静默，交给关于行与标题栏展示。
+      const autoPopup =
+        !manual && state.promptMode === 'dialog' && shouldNotify(info.version)
+      if (autoPopup) {
         markNotified(info.version)
         setState({ open: true, status: 'available', info, error: '' })
       } else {
-        // 标题栏模式只保留可更新状态，由 TopBar 显示入口；同一版本已自动弹过也回到这个状态。
         setState({ open: false, status: 'available', info, error: '' })
       }
     } else {
       setState({
-        open: manual,
-        status: manual ? 'latest' : 'idle',
+        open: false,
+        status: 'latest',
         info,
         error: '',
       })
@@ -192,17 +194,7 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
     return info
   } catch (error) {
     const message = String((error as Error)?.message || error).replace(/^Error:\s*/, '')
-    if (manual) {
-      setState({
-        open: true,
-        status: 'error',
-        error: message,
-        info: null,
-        retryAction: 'check',
-      })
-    } else {
-      setState({ open: false, status: 'idle', error: message, retryAction: 'check' })
-    }
+    setState({ open: false, status: 'error', error: message, info: null, retryAction: 'check' })
     return null
   }
 }

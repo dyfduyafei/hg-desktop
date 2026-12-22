@@ -91,6 +91,7 @@ export const RELEASE_CHANGELOG: Record<string, ReleaseNote[]> = {
       title: '更新',
       items: [
         '「发现新版本时」默认改为在标题栏提示，不再自动弹窗打断播放；想要弹窗可在设置中改回。',
+        '设置里点「检查更新」改为静默查询：结果直接回写到「关于」行，发现新版本时出现下载按钮，不再弹窗。',
       ],
     },
     {
