@@ -5,9 +5,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::env;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::fs::{self, OpenOptions};
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{LogicalPosition, Manager};
@@ -259,46 +259,6 @@ fn core_log_path() -> Option<PathBuf> {
     Some(log_dir.join("core.log"))
 }
 
-fn newest_core_log() -> Option<PathBuf> {
-    let mut logs: Vec<PathBuf> = data_dir_candidates()
-        .into_iter()
-        .map(|dir| dir.join("logs/core.log"))
-        .filter(|path| path.is_file())
-        .collect();
-    logs.sort_by_key(|path| {
-        fs::metadata(path)
-            .and_then(|m| m.modified())
-            .unwrap_or(std::time::UNIX_EPOCH)
-    });
-    logs.pop()
-}
-
-fn tail_text(path: &Path, max_chars: usize) -> String {
-    // 只从文件尾部读取有限字节，避免内核日志变大后把整个文件读进内存。
-    const MAX_TAIL_BYTES: u64 = 512 * 1024;
-
-    let Ok(mut file) = File::open(path) else {
-        return String::new();
-    };
-    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
-    let start = len.saturating_sub(MAX_TAIL_BYTES);
-    if file.seek(SeekFrom::Start(start)).is_err() {
-        return String::new();
-    }
-
-    let mut bytes = Vec::new();
-    if file.read_to_end(&mut bytes).is_err() {
-        return String::new();
-    }
-
-    let text = String::from_utf8_lossy(&bytes);
-    if text.chars().count() <= max_chars {
-        return text.into_owned();
-    }
-    text.chars()
-        .skip(text.chars().count() - max_chars)
-        .collect()
-}
 
 /// 找到本机可用的 ffmpeg；找不到时返回 None，让 Go 内核自己继续走 PATH 探测。
 /// 不能把不存在的 Homebrew 路径硬传给内核：它会跳过自动探测并直接退出。
@@ -377,46 +337,6 @@ fn spawn_core() -> Result<(Child, String), String> {
 #[tauri::command]
 fn core_url(state: tauri::State<'_, CoreState>) -> Option<String> {
     state.url.lock().unwrap().clone()
-}
-
-#[derive(serde::Serialize)]
-struct CoreDiagnostics {
-    ready: bool,
-    url: Option<String>,
-    arch: &'static str,
-    exe: String,
-    sidecar: Option<String>,
-    ffmpeg: Option<String>,
-    log_path: Option<String>,
-    log_tail: String,
-    last_error: Option<String>,
-}
-
-#[tauri::command]
-fn core_diagnostics(state: tauri::State<'_, CoreState>) -> CoreDiagnostics {
-    let sidecar = sidecar_path();
-    let ffmpeg = sidecar
-        .as_ref()
-        .and_then(|p| p.parent())
-        .and_then(resolve_ffmpeg);
-    let log_path = newest_core_log();
-    let log_tail = log_path
-        .as_ref()
-        .map(|p| tail_text(p, 12_000))
-        .unwrap_or_default();
-    CoreDiagnostics {
-        ready: state.url.lock().unwrap().is_some(),
-        url: state.url.lock().unwrap().clone(),
-        arch: std::env::consts::ARCH,
-        exe: std::env::current_exe()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default(),
-        sidecar: sidecar.map(|p| p.display().to_string()),
-        ffmpeg: ffmpeg.map(|p| p.display().to_string()),
-        log_path: log_path.map(|p| p.display().to_string()),
-        log_tail,
-        last_error: state.last_error.lock().unwrap().clone(),
-    }
 }
 
 #[derive(serde::Serialize)]
@@ -737,7 +657,6 @@ fn main() {
             titlebar_double_click,
             set_window_alpha,
             core_url,
-            core_diagnostics,
             build_info,
             update_check,
             update_install,

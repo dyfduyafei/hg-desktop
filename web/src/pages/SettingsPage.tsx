@@ -28,8 +28,7 @@ import {
 import { loadMutedDefault, saveMutedDefault } from '../app/playback'
 import { getReleaseNotes } from '../app/changelog'
 import { Icon } from '../components/Icon'
-import { cacheApi, dlApi, coreDiagnosticsText, type CacheInfo } from '../api'
-import { copyText } from '../app/clipboard'
+import { cacheApi, dlApi, type CacheInfo } from '../api'
 import { useDlCfg } from '../app/dlStore'
 import {
   BUILD_VERSION,
@@ -547,8 +546,6 @@ function AboutGroup() {
   const [last, setLast] = useState<UpdateRecord | null>(() => readLastCheck())
   const [auto, setAuto] = useState(() => autoCheckOn())
   const [logOpen, setLogOpen] = useState(false)
-  const [diagMsg, setDiagMsg] = useState('')
-  const [diagBusy, setDiagBusy] = useState(false)
   const upd = useUpdateDialog()
   const currentNotes = getReleaseNotes(BUILD_VERSION)
   const updateBusy =
@@ -557,28 +554,6 @@ function AboutGroup() {
     upd.status === 'downloading' ||
     upd.status === 'installing' ||
     upd.status === 'restarting'
-
-  const copyDiagnostics = async () => {
-    if (diagBusy) return
-    setDiagBusy(true)
-    setDiagMsg('正在收集内核诊断…')
-    try {
-      const text = await Promise.race([
-        coreDiagnosticsText(),
-        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 8000)),
-      ])
-      if (!text) {
-        setDiagMsg('诊断读取超时或当前环境不支持，请稍后重试')
-        return
-      }
-      await copyText(`HG Desktop v${BUILD_VERSION}\n${text}`)
-      setDiagMsg('内核诊断已复制，可直接粘贴发送')
-    } catch {
-      setDiagMsg('复制失败，请检查浏览器剪贴板权限后重试')
-    } finally {
-      setDiagBusy(false)
-    }
-  }
 
   // 打开设置时接上启动静默检查的结果，别让人以为没查过
   useEffect(() => {
@@ -681,7 +656,6 @@ function AboutGroup() {
             {err || upd.status === 'error' ? (
               <div className={`${css.rowSub} ${css.updErr}`}>{err || '更新失败，请在弹窗中重试'}</div>
             ) : null}
-            {diagMsg ? <div className={css.rowSub}>{diagMsg}</div> : null}
             {progressText ? <div className={css.rowSub}>{progressText}</div> : null}
           </div>
           <div className={css.updActs}>
@@ -696,13 +670,6 @@ function AboutGroup() {
                   strokeLinejoin="round"
                 />
               </svg>
-            </button>
-            <button
-              className={css.updLogLink}
-              onClick={() => void copyDiagnostics()}
-              disabled={diagBusy}
-            >
-              {diagBusy ? '正在复制…' : '复制内核诊断'}
             </button>
             {info?.available || upd.info?.available ? (
               <button

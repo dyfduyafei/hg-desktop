@@ -11,18 +11,6 @@ let pending: Promise<string> | null = null
 
 const DEV_CORE = ''
 
-type CoreDiagnostics = {
-  ready: boolean
-  url?: string | null
-  arch: string
-  exe: string
-  sidecar?: string | null
-  ffmpeg?: string | null
-  log_path?: string | null
-  log_tail: string
-  last_error?: string | null
-}
-
 async function invokeCore(): Promise<string | null> {
   const internals = (window as unknown as {
     __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> }
@@ -34,49 +22,6 @@ async function invokeCore(): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-async function invokeCoreDiagnostics(): Promise<CoreDiagnostics | null> {
-  const internals = (window as unknown as {
-    __TAURI_INTERNALS__?: { invoke: (cmd: string) => Promise<unknown> }
-  }).__TAURI_INTERNALS__
-  if (!internals) return null
-
-  let timer = 0
-  const timeout = new Promise<null>((resolve) => {
-    timer = window.setTimeout(() => resolve(null), 5000)
-  })
-
-  try {
-    return await Promise.race([
-      internals.invoke('core_diagnostics') as Promise<CoreDiagnostics>,
-      timeout,
-    ])
-  } catch {
-    return null
-  } finally {
-    window.clearTimeout(timer)
-  }
-}
-
-function formatCoreDiagnostics(d: CoreDiagnostics): string {
-  return [
-    `arch=${d.arch}`,
-    `ready=${d.ready}`,
-    d.url ? `url=${d.url}` : '',
-    d.last_error ? `error=${d.last_error}` : '',
-    d.sidecar ? `sidecar=${d.sidecar}` : 'sidecar=<missing>',
-    d.ffmpeg ? `ffmpeg=${d.ffmpeg}` : 'ffmpeg=<missing>',
-    d.log_path ? `log=${d.log_path}` : '',
-    d.log_tail ? `\n${d.log_tail.trim()}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
-export async function coreDiagnosticsText(): Promise<string | null> {
-  const d = await invokeCoreDiagnostics()
-  return d ? formatCoreDiagnostics(d) : null
 }
 
 /** 内核起得比界面慢，这里带重试地等它（最多 ~15s） */
@@ -99,9 +44,7 @@ export function coreUrl(): Promise<string> {
         }
         await new Promise((r) => setTimeout(r, 250))
       }
-      const diag = await invokeCoreDiagnostics()
-      const detail = diag ? formatCoreDiagnostics(diag) : ''
-      throw new Error(detail ? `内核还没就绪\n${detail}` : '内核还没就绪')
+      throw new Error('内核还没就绪')
     })()
   }
   return pending
