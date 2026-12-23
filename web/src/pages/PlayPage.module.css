@@ -297,45 +297,52 @@
   max-width: min(680px, calc(100% - 84px));
 }
 
+/* 热度/榜单胶囊：扁平半透明，不做描边、阴影和玻璃模糊。
+   推荐流会用内联 background 注入服务端渐变，所以整块透明度交给 opacity
+   统一控制（内联样式盖不到它），hover 时恢复实心以提示可点击。 */
 .hudHeat {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 9px 5px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 9px;
-  background: linear-gradient(90deg, rgba(190, 91, 22, 0.94), rgba(104, 117, 112, 0.88));
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(8px);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.2;
+  padding: 3px 7px 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(20, 20, 24, 0.32);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
   cursor: pointer;
-  transition: filter 0.15s ease;
+  opacity: 0.72;
+  transition: opacity 0.15s ease, background 0.15s ease;
 }
 
 .hudHeat:hover {
-  filter: brightness(1.08);
+  opacity: 1;
+  background: rgba(20, 20, 24, 0.48);
 }
 
-/* 接口渐变自带半透明边界时，不再叠加本地描边，避免颜色边缘发灰 */
+/* 服务端下发的渐变饱和度高，整体再淡一档，避免盖过画面 */
 .hudHeat[data-server-colors='true'] {
-  border-color: transparent;
+  opacity: 0.64;
+}
+
+.hudHeat[data-server-colors='true']:hover {
+  opacity: 1;
 }
 
 .hudHeatIc {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   flex: none;
 }
 
 .hudHeatArrow {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   flex: none;
   margin-left: 1px;
-  opacity: 0.86;
+  opacity: 0.72;
 }
 
 .hudTitleRow {
@@ -586,6 +593,12 @@
   background: rgba(0, 0, 0, 0.5);
 }
 
+/* 常规大窗有全局标题栏，返回已统一到红绿灯右侧；这里隐藏播放卡内的旧返回，
+   避免同一屏出现两枚。竖屏/小窗沉浸态隐藏了标题栏，继续用自己的 .iconBtn。 */
+.root:not(.rootPortrait):not(.rootCompact) .iconBtn {
+  display: none;
+}
+
 /* ---------- 底部 ---------- */
 .bottom {
   position: absolute;
@@ -811,6 +824,13 @@
 .fadeOut {
   opacity: 0;
   pointer-events: none;
+}
+
+/* 沉浸态（竖屏/小窗）没有全局标题栏，HUD 淡出后仍要留顶部拖拽带，
+   否则控件一隐藏就再也拖不动窗口；鼠标移上去会 pokeControls 重新显示 HUD。
+   常规大窗有 TopBar 可拖，不在这里改动点击穿透行为。 */
+.rootPortrait .top.fadeOut .topRow {
+  pointer-events: auto;
 }
 
 /* ---------- 弹幕设置面板（控件区向上弹出） ---------- */
@@ -1525,8 +1545,13 @@
   gap: 14px;
 }
 
-/* 控件：进度通栏，第一行播放控制 + 高频项，第二行弹幕输入。
-   .btnLeft 在窄屏 display:contents，使其子项可参与 .btnRow 的换行排序。 */
+/* 竖屏沉浸：进度通栏 + 单行控件，只留播放/上下集/清屏/设置。
+   时间码、弹幕输入、弹幕设置、倍速、清晰度打 .portraitHide 隐藏；
+   功能仍可从「设置」面板与右侧抽屉进入，小窗(.rootCompact)不受影响。 */
+.rootPortrait:not(.rootCompact) .portraitHide {
+  display: none;
+}
+
 .rootPortrait .controls {
   padding: 0 12px 12px;
 }
@@ -1537,28 +1562,19 @@
 }
 
 .rootPortrait .btnRow {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-start;
   column-gap: 8px;
-  row-gap: 8px;
 }
 
+/* display:contents 让三个播控按钮直接参与 .btnRow 的排序 */
 .rootPortrait .btnLeft {
   display: contents;
 }
 
-/* 第一行与第二行之间的强制换行点 */
-.rootPortrait .btnRow::before {
-  content: '';
-  order: 3;
-  flex: 0 0 100%;
-  height: 0;
-}
-
 .rootPortrait .btnLeft > .ctrlBtn,
-.rootPortrait .btnLeft > .playBtn,
-.rootPortrait .btnLeft > .timeCode {
+.rootPortrait .btnLeft > .playBtn {
   order: 1;
 }
 
@@ -1572,22 +1588,8 @@
   padding: 0 9px;
 }
 
-.rootPortrait .dmField {
-  order: 4;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: none;
-  margin-left: 0;
-}
-
-/* 弹幕开关/设置按钮跟在输入框右侧，组成第二行 */
-.rootPortrait .btnLeft > .menuWrap {
-  order: 5;
-  flex: 0 0 auto;
-}
-
-/* 窄屏弹出菜单：menuWrap 退化为静态，让面板相对 .controls 定位，
-   左右贴齐控件区、整体上移到控件行上方，避免宽度塌缩成按钮宽导致文字竖排。 */
+/* 窄屏弹出菜单：menuWrap 退化为静态，让「设置」面板相对 .controls 定位，
+   左右贴齐控件区、整体上移到单行控件上方，避免宽度塌缩成按钮宽导致文字竖排。 */
 .rootPortrait .menuWrap {
   position: static;
 }
@@ -1596,7 +1598,7 @@
 .rootPortrait .dmMenu {
   left: 12px;
   right: 12px;
-  bottom: 98px;
+  bottom: 84px;
   width: auto;
   max-width: none;
   max-height: min(58vh, 480px);
@@ -1810,19 +1812,6 @@
   cursor: default;
 }
 
-/* ========== 常规窗口下手动竖屏布局：仍保留全局标题栏与侧栏 ==========
-   compact / 应用内 mini 已在上面单独做全屏小窗，不套用这些画布边距。 */
-.rootPortrait:not(.rootCompact):not(.rootInAppMini) {
-  left: calc(var(--rail-left) + var(--rail-w) + var(--rail-gap));
-  background: transparent;
-}
-
-.rootPortrait:not(.rootCompact):not(.rootInAppMini) .playerCard {
-  margin: var(--canvas-pad) var(--canvas-pad) var(--canvas-pad) 0;
-  border-radius: var(--canvas-radius);
-  box-shadow: var(--shadow-canvas);
-}
-
-.rootDesktop.rootPortrait:not(.rootCompact):not(.rootInAppMini) .topRow {
-  padding-left: 14px;
-}
+/* 竖屏 = 沉浸窄窗：全局标题栏/侧栏已由 AppShell 隐藏，播放画面铺满整窗。
+   沿用上方 .rootPortrait 的 left:0 / playerCard margin:0 / 红绿灯 92px 避让，
+   不再为常驻 rail 让位，也不叠加画布圆角与阴影。 */

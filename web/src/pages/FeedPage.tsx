@@ -880,7 +880,7 @@ function FeedCard({
                 <span>{heatLabel}</span>
                 {heatReason ? <span className={css.heatReason}>{heatReason}</span> : null}
                 <svg className={playCss.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
             ) : null}

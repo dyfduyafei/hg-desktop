@@ -20,10 +20,11 @@
   color: var(--text-3, rgba(255, 255, 255, 0.55));
 }
 
+/* 主题变量：评论抽屉等浅色卡片里也要看得清（原先硬编码白字白框只适合深色底） */
 .retryBtn {
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
+  background: var(--bg-sunken, rgba(255, 255, 255, 0.08));
+  color: var(--text-2, #fff);
   font-size: 12px;
   padding: 5px 14px;
   border-radius: 999px;
@@ -31,7 +32,8 @@
 }
 
 .retryBtn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  color: var(--accent, #fe2c55);
+  border-color: var(--accent, #fe2c55);
 }
 
 .sentinel {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { navigate, useRoute } from '../app/router'
+import { goBack, navigate, useRoute } from '../app/router'
 import { useTheme } from '../app/themeStore'
 import { useTopBarConfig, type TopBarActionKey } from '../app/topBarConfig'
 import { isLoggedIn, useAccount } from '../app/accountStore'
@@ -7,7 +7,13 @@ import { img } from '../api'
 import { Icon } from './Icon'
 import { GlobalSearch } from './GlobalSearch'
 import { UpdateProgressRing } from './UpdateProgressRing'
-import { desktopRuntime, setMainAlwaysOnTop, useMainAlwaysOnTop } from '../app/windowMode'
+import {
+  desktopRuntime,
+  isDragInteractive,
+  setMainAlwaysOnTop,
+  titlebarInvoke,
+  useMainAlwaysOnTop,
+} from '../app/windowMode'
 import { getBuildInfo } from '../app/buildInfo'
 import { toggleMoyu, useMoyu } from '../app/moyu'
 import {
@@ -25,21 +31,6 @@ import css from './TopBar.module.css'
  * 前者在 WKWebView 上因异步 IPC 被 AppKit 拒绝，后者会把整窗都变成拖动区。
  * 三栏 grid：左品牌、中搜索（相对窗口真正居中）、右操作区。
  */
-type Internals = { invoke: (cmd: string, args?: unknown) => Promise<unknown> }
-
-function tauriInvoke(cmd: string, args?: unknown) {
-  const internals = (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__
-  if (!internals) return
-  internals.invoke(cmd, args).catch(() => {})
-}
-
-/** 标题栏里可拖动/可双击缩放的空白处：控件自己处理交互，不参与拖窗与双击缩放 */
-function isInteractive(target: EventTarget | null) {
-  return !!(target as HTMLElement | null)?.closest?.(
-    'button, input, textarea, select, a, [role="button"], [role="option"], [role="listbox"], [contenteditable="true"]',
-  )
-}
-
 export function TopBar() {
   const dragRef = useRef<{ x: number; y: number } | null>(null)
   const isDevServer = import.meta.env.DEV
@@ -68,6 +59,15 @@ export function TopBar() {
     document.title = isDevServer ? 'HG Desktop Dev' : 'HG Desktop Debug'
   }, [debugBuild, isDevServer])
   const showSearch = route.group !== 'settings'
+  /* 红绿灯右侧的统一返回：常驻占位，避免品牌图标随页面来回移动。
+     只有「从别处进入」的页面可点，主导航页置灰禁用。
+     沉浸态（竖屏/小窗）下 AppShell 隐藏整条标题栏，播放页自己的返回按钮接管。 */
+  const canGoBack =
+    route.group === 'play' ||
+    route.group === 'series' ||
+    route.group === 'actor' ||
+    route.group === 'search'
+  const backFallback = route.group === 'play' ? `/series/${route.segments[1] ?? ''}` : '/'
   const theme = useTheme((s) => s.theme)
   const toggleThemeMode = useTheme((s) => s.toggle)
   const brandVisible = useTopBarConfig((s) => s.brandVisible)
@@ -224,9 +224,9 @@ export function TopBar() {
     <header
       className={css.topbar}
       onPointerDown={(e) => {
-        if (e.button !== 0 || isInteractive(e.target)) return
+        if (e.button !== 0 || isDragInteractive(e.target)) return
         dragRef.current = { x: e.screenX, y: e.screenY }
-        tauriInvoke('drag_begin')
+        titlebarInvoke('drag_begin')
         try {
           e.currentTarget.setPointerCapture(e.pointerId)
         } catch {
@@ -235,7 +235,7 @@ export function TopBar() {
       }}
       onPointerMove={() => {
         if (!dragRef.current) return
-        tauriInvoke('drag_move')
+        titlebarInvoke('drag_move')
       }}
       onPointerUp={(e) => {
         if (!dragRef.current) return
@@ -245,36 +245,58 @@ export function TopBar() {
         } catch {
           /* ignore */
         }
-        tauriInvoke('drag_end')
+        titlebarInvoke('drag_end')
       }}
       onPointerCancel={() => {
         dragRef.current = null
-        tauriInvoke('drag_end')
+        titlebarInvoke('drag_end')
       }}
       onDoubleClick={(e) => {
         // 对齐 macOS：双击标题栏空白处缩放/最小化；点在按钮、搜索框等控件上不触发。
-        if (isInteractive(e.target)) return
-        tauriInvoke('titlebar_double_click')
+        if (isDragInteractive(e.target)) return
+        titlebarInvoke('titlebar_double_click')
       }}
     >
-      {brandVisible ? (
-        <div className={css.brand}>
-          <img className={css.logo} src={appIcon} alt="" draggable={false} />
-          <span className={css.name}>HG Desktop</span>
-          {debugBuild ? (
-            <span
-              className={css.devBadge}
-              title={
-                debugDataDir
-                  ? `本地调试版 · 数据目录：${debugDataDir}`
-                  : '本地调试版：不会替换已安装的正式应用'
-              }
-            >
-              DEBUG
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+      {/* 左：红绿灯右侧先是返回按钮，再是品牌（品牌可单独关掉，返回不受影响） */}
+      <div className={css.brand}>
+        {/* 常驻占位：禁用态保留 32px 热区与 11px 间距，品牌图标位置不随路由变化 */}
+        <button
+          type="button"
+          className={css.backBtn}
+          disabled={!canGoBack}
+          onClick={() => goBack(backFallback)}
+          aria-label="返回"
+          title={canGoBack ? '返回上一页' : '已在主页面'}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        {brandVisible ? (
+          <>
+            <img className={css.logo} src={appIcon} alt="" draggable={false} />
+            <span className={css.name}>HG Desktop</span>
+            {debugBuild ? (
+              <span
+                className={css.devBadge}
+                title={
+                  debugDataDir
+                    ? `本地调试版 · 数据目录：${debugDataDir}`
+                    : '本地调试版：不会替换已安装的正式应用'
+                }
+              >
+                DEBUG
+              </span>
+            ) : null}
+          </>
+        ) : null}
+      </div>
 
       {/* 中间栏：全局搜索（展开面板逻辑照搬旧工程） */}
       <div className={css.searchSlot}>{showSearch ? <GlobalSearch /> : null}</div>

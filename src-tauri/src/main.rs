@@ -127,6 +127,32 @@ fn schedule_traffic_light_alignment(app: tauri::AppHandle, window: tauri::Webvie
     });
 }
 
+/// 竖屏/小窗收窄后 macOS 会按新宽度重排 titlebar 容器，把红绿灯推到标题栏下方；
+/// 窗口拉宽则自动恢复。Resized 当时的单次对齐常被随后的系统布局覆盖，所以按启动
+/// 时同样的节奏延迟补几次。递增序号去重：拖动窗口连续 Resized 时只有最新任务存活。
+#[cfg(target_os = "macos")]
+static TRAFFIC_ALIGN_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(target_os = "macos")]
+fn schedule_resize_traffic_light_alignment(app: tauri::AppHandle, window: tauri::Window) {
+    use std::sync::atomic::Ordering;
+
+    let seq = TRAFFIC_ALIGN_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
+    std::thread::spawn(move || {
+        for delay_ms in [0u64, 80, 250, 700, 1500] {
+            if delay_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            }
+            if TRAFFIC_ALIGN_SEQ.load(Ordering::Relaxed) != seq {
+                return;
+            }
+            let app = app.clone();
+            let win = window.clone();
+            let _ = app.run_on_main_thread(move || align_traffic_lights(&win));
+        }
+    });
+}
+
 #[tauri::command]
 fn drag_begin(window: tauri::Window, state: tauri::State<'_, DragState>) -> Result<(), String> {
     let pos = window.outer_position().map_err(|e| e.to_string())?;
@@ -615,9 +641,7 @@ fn main() {
         .on_window_event(|window, event| {
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::WindowEvent::Resized(_)) {
-                let app = window.app_handle().clone();
-                let window = window.clone();
-                let _ = app.run_on_main_thread(move || align_traffic_lights(&window));
+                schedule_resize_traffic_light_alignment(window.app_handle().clone(), window.clone());
             }
         })
         .setup(|app| {

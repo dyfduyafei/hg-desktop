@@ -12,13 +12,14 @@ import {
   type Quality,
   type SeriesDetail,
 } from '../api'
-import { navigate, replaceNavigate, useRoute } from '../app/router'
+import { goBack, navigate, useRoute } from '../app/router'
 import {
   applyWindowMode,
   desktopRuntime,
+  isDragInteractive,
   loadAutoPortrait,
   saveAutoPortrait,
-  startWindowDrag,
+  titlebarInvoke,
   useCompact,
   usePortrait,
 } from '../app/windowMode'
@@ -288,6 +289,10 @@ export function PlayPage({
   const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
 
+  /* 任一浮层/输入态打开：滚轮切集、控件自动隐藏等全局手势都要让位。
+     与 pokeControls 里的「钉住控件」口径保持一致。 */
+  const overlayOpen = showEps || showQuality || showRate || showDmSet || showPlaySet || dmFocus || showDmEmoji
+
   // HUD 互动按钮：抽屉 tab、剧级评论数、收藏 / 点赞态
   const [sideTab, setSideTab] = useState<SideTab>('eps')
   const [hudCmt, setHudCmt] = useState<number | null>(null)
@@ -321,19 +326,27 @@ export function PlayPage({
     setLiked(Boolean(ep?.id) && readLikedEpisodeIds().includes(ep.id))
   }, [ep?.id])
 
-  // 收藏态：登录后从收藏列表匹配（与详情页同一口径）
+  /* 收藏态两路取并集：
+     - /api/sync/status 读本地快照，含「已收藏但还没推到云端」的 outbox 投影，不走外网；
+     - /api/mine/collect 读官方实时列表，补上快照过期 / 手机上刚收藏的部分。
+     只认一边都会漏：快照可能旧，官方列表看不到排队中的本地改动。 */
   useEffect(() => {
     if (!loggedIn) {
       setFavOn(false)
       return
     }
+    setFavOn(false)
     let alive = true
-    void accountApi
-      .collect()
-      .then((list) => {
-        if (alive) setFavOn((list.items ?? []).some((it) => it.series_id === seriesId))
-      })
-      .catch(() => {})
+    void Promise.allSettled([accountApi.syncStatus(seriesId), accountApi.collect()]).then(
+      ([snap, cloud]) => {
+        if (!alive) return
+        const fromSnap = snap.status === 'fulfilled' && Boolean(snap.value.collect)
+        const fromCloud =
+          cloud.status === 'fulfilled' &&
+          (cloud.value.items ?? []).some((it) => it.series_id === seriesId)
+        setFavOn(fromSnap || fromCloud)
+      },
+    )
     return () => {
       alive = false
     }
@@ -840,26 +853,10 @@ export function PlayPage({
     return () => document.removeEventListener('mousedown', onDown)
   }, [showDmEmoji])
 
-  /* 返回：优先后退到进入播放前的页面（详情/历史），不再 push 一条新详情，
-     直达/无历史可退时，用 replace 落到详情（同样不新增栈）。 */
+  /* 返回：与全局标题栏的返回按钮共用 router.goBack（后退 + 兜底 replace 到详情），
+     避免历史循环；竖屏/小窗隐藏标题栏时，播放页自己的 .iconBtn 仍走这里。 */
   const exitPlayer = useCallback(() => {
-    const fallback = `/series/${seriesId}`
-    if (window.history.length <= 1) {
-      replaceNavigate(fallback)
-      return
-    }
-    let moved = false
-    const onHash = () => {
-      moved = true
-    }
-    window.addEventListener('hashchange', onHash, { once: true })
-    window.history.back()
-    window.setTimeout(() => {
-      window.removeEventListener('hashchange', onHash)
-      if (!moved && window.location.hash.startsWith('#/play')) {
-        replaceNavigate(fallback)
-      }
-    }, 350)
+    goBack(`/series/${seriesId}`)
   }, [seriesId])
 
   /* 切上一集/下一集：滚轮、触摸板、↑↓ 共用 */
@@ -873,17 +870,22 @@ export function PlayPage({
     [idx, eps.length, goEp, pokeControls],
   )
 
-  /* 滚轮/触摸板切集：纵向滚一格 = 换一集，420ms 内只认一次，避免触摸板连跳 */
+  /* 滚轮/触摸板切集：纵向滚一格 = 换一集，420ms 内只认一次，避免触摸板连跳。
+     handler 绑在 playerCard 上，菜单面板/弹幕输入都是它的后代，滚动会冒泡上来：
+     浮层打开时一律不切集，且再按事件源兜底（面板内部滚动本就该留给面板自己）。 */
   const wheelLockRef = useRef(0)
   const onWheel = useCallback(
     (e: React.WheelEvent) => {
+      if (overlayOpen) return
+      const el = e.target as HTMLElement | null
+      if (el?.closest(`.${css.dmMenu}, .${css.qualityMenu}, .${css.dmField}, .${css.dmEmojiPop}, .${css.sideDrawer}`)) return
       if (Math.abs(e.deltaY) < 6) return
       const now = Date.now()
       if (now - wheelLockRef.current < 420) return
       wheelLockRef.current = now
       stepEp(e.deltaY > 0 ? 1 : -1)
     },
-    [stepEp],
+    [stepEp, overlayOpen],
   )
 
   /* 键盘：空格播放暂停，←/→ 快退快进，↑/↓ 切上下集，Esc 先收菜单再收抽屉 */
@@ -902,14 +904,11 @@ export function PlayPage({
       }
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
-      if (e.key === 'ArrowUp') {
+      // ↑↓ 与滚轮共用切集语义：浮层打开时也一并让位，避免面板里翻页却换了集。
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (overlayOpen) return
         e.preventDefault()
-        stepEp(-1)
-        return
-      }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        stepEp(1)
+        stepEp(e.key === 'ArrowUp' ? -1 : 1)
         return
       }
       if (showQuality || showRate) return
@@ -927,7 +926,7 @@ export function PlayPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp, floating])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp, floating, overlayOpen])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -966,6 +965,9 @@ export function PlayPage({
   // 竖屏模式：默认手动。auto=自动时竖屏集自动收窗；否则只能用顶部按钮手动进入。
   const uiPortrait = usePortrait()
   const uiCompact = useCompact()
+  // 纯竖屏沉浸（非迷你小窗）：进度条下方只保留播放/上下集/清屏/设置。
+  // 注意 usePortrait 实为 useImmersive（竖屏与小窗都算），需排除 compact。
+  const portraitOnly = uiPortrait && !uiCompact
   const [autoPortrait, setAutoPortrait] = useState(loadAutoPortrait)
   const [manualPortrait, setManualPortrait] = useState<boolean | null>(null)
   const [portraitVideo, setPortraitVideo] = useState(false)
@@ -1010,10 +1012,10 @@ export function PlayPage({
     onEndFloating?.()
   }, [onEndFloating])
 
-  // 切集清除竖屏手动覆盖，回到该集对应的自动/默认策略；小窗保持。
-  useEffect(() => {
-    setManualPortrait(null)
-  }, [ep?.id])
+  // 手动竖屏是用户显式意图，跨切集保持，不在 ep 变化时清回 null：
+  // 默认 autoPortrait=false，一旦清除就等于退出竖屏模式。
+  // 横屏集无需特意兜底——handleMeta 会按真实分辨率把 portraitVideo 置 false，
+  // wantPortrait 自然为 false 并恢复常规窗；切回竖屏集时再自动收窄。
 
   // 离开播放页（播放页不进 KeepAlive，切走即卸载）：恢复常规窗口并取消置顶。
   useEffect(() => () => {
@@ -1055,15 +1057,46 @@ export function PlayPage({
     }
   }, [wantPortrait])
 
-  // 顶部空白/标题区拖拽移动窗口；按钮、输入框等交互控件不触发。
-  const onTopDrag = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return
+  // 进入竖屏后收起被精简掉的菜单/输入态，避免切回常规窗口时浮层残留。
+  useEffect(() => {
+    if (!portraitOnly) return
+    setShowDmSet(false)
+    setShowQuality(false)
+    setShowRate(false)
+    setShowDmEmoji(false)
+    setDmFocus(false)
+  }, [portraitOnly])
+
+  /* 顶部空白/标题区拖拽移动窗口。
+     竖屏/小窗沉浸态下 AppShell 的 TopBar 已隐藏，这条 topRow 就是唯一可拖区域，
+     因此沿用与 TopBar 相同的自绘拖拽（drag_begin / drag_move / drag_end）；
+     不能用 Tauri 的 startDragging()：异步 IPC 调 performWindowDragWithEvent
+     在 macOS WKWebView 上会被 AppKit 拒绝（见 src-tauri/src/main.rs 头部注释）。 */
+  const topDragRef = useRef(false)
+  const onTopDragDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     // 应用内小窗是页面内浮层，不能拖整个系统窗口。
-    if (floating) return
-    const el = e.target as HTMLElement | null
-    if (el?.closest('button,a,input,textarea,select,[data-no-drag]')) return
-    startWindowDrag()
+    if (e.button !== 0 || floating || isDragInteractive(e.target)) return
+    topDragRef.current = true
+    titlebarInvoke('drag_begin')
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      /* 捕获失败也不影响拖窗：Rust 侧按系统光标位置算位移 */
+    }
   }, [floating])
+  const onTopDragMove = useCallback(() => {
+    if (topDragRef.current) titlebarInvoke('drag_move')
+  }, [])
+  const onTopDragEnd = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!topDragRef.current) return
+    topDragRef.current = false
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
+    }
+    titlebarInvoke('drag_end')
+  }, [])
 
   const handleMeta = (a: Artplayer) => {
     const d = a.duration || 0
@@ -1462,7 +1495,16 @@ export function PlayPage({
       {/* 顶部栏 */}
       <div className={`${css.top} ${controlsOn && !clean ? '' : css.fadeOut}`}>
         <div className={css.topScrim} />
-        <div className={css.topRow} onPointerDown={onTopDrag}>
+        <div
+          className={css.topRow}
+          onPointerDown={onTopDragDown}
+          onPointerMove={onTopDragMove}
+          onPointerUp={onTopDragEnd}
+          onPointerCancel={() => {
+            topDragRef.current = false
+            titlebarInvoke('drag_end')
+          }}
+        >
           <button className={css.iconBtn} onClick={exitPlayer} aria-label="返回">
             <svg viewBox="0 0 24 24" width="20" height="20">
               <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2"
@@ -1550,7 +1592,7 @@ export function PlayPage({
                 </svg>
                 <span>热播榜 · {fmtHud(detail.heat)}热度</span>
                 <svg className={css.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
             )}
@@ -1605,13 +1647,13 @@ export function PlayPage({
             </div>
           </div>
 
-          {/* 右下 HUD 互动按钮：相对信息区右下角定位，与左下信息同一安全带；
-              任意弹出面板/选集抽屉打开时隐藏，避免与向上弹出的菜单重叠 */}
+          {/* 右下 HUD 互动按钮：作为 .info 的 flex item 贴播放卡右缘，
+              抽屉展开、播放卡收窄时自然跟着视频边缘左移，不隐藏。
+              仅在向上弹出的浮层（画质/倍速/弹幕/播放设置）打开时淡出，避免与面板重叠。 */}
           <div
             className={`${css.hudSide} ${
               controlsOn &&
               !clean &&
-              !showEps &&
               !showQuality &&
               !showRate &&
               !showDmSet &&
@@ -1732,12 +1774,12 @@ export function PlayPage({
                 </svg>
               </button>
 
-              <span className={css.timeCode}>
+              <span className={`${css.timeCode} ${css.portraitHide}`}>
                 {fmtClock(seekLabel)}<i>/</i>{fmtClock(duration)}
               </span>
 
               {/* 发弹幕：输入框常驻在左侧，回车发送；笑脸打开字节表情面板 */}
-              <div className={css.dmField} ref={dmFieldRef} onPointerDown={(e) => e.stopPropagation()}>
+              <div className={`${css.dmField} ${css.portraitHide}`} ref={dmFieldRef} onPointerDown={(e) => e.stopPropagation()}>
                 <svg className={css.dmFieldIcon} viewBox="0 0 24 24" width="15" height="15">
                   <path
                     d="M4 5.5h16v10H9.5L5.5 19v-3.5H4z"
@@ -1824,7 +1866,7 @@ export function PlayPage({
                 )}
               </div>
 
-              <div className={css.menuWrap}>
+              <div className={`${css.menuWrap} ${css.portraitHide}`}>
                 <button
                   className={`${css.textBtn} ${showDmSet ? css.textBtnOn : ''}`}
                   onClick={() => {
@@ -2000,7 +2042,7 @@ export function PlayPage({
             </div>
 
             <div className={css.btnRight}>
-              <div className={css.menuWrap}>
+              <div className={`${css.menuWrap} ${css.portraitHide}`}>
                 <button
                   className={`${css.textBtn} ${showRate ? css.textBtnOn : ''}`}
                   onClick={() => {
@@ -2028,7 +2070,7 @@ export function PlayPage({
                 )}
               </div>
 
-              <div className={css.menuWrap}>
+              <div className={`${css.menuWrap} ${css.portraitHide}`}>
                 <button
                   className={`${css.textBtn} ${showQuality ? css.textBtnOn : ''}`}
                   onClick={() => {

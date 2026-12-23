@@ -590,6 +590,16 @@ export type MineList = {
 /** 一类数据在同步快照里的状态 */
 export type SyncKindStat = { total?: number; at?: number; ok?: boolean; error?: string }
 
+/** 一条待推（或已重试到上限而被放弃）的同步操作 */
+export type SyncOp = {
+  op?: string
+  id?: string
+  at?: number
+  tries?: number
+  last_error?: string
+  local_only?: boolean
+}
+
 /** /api/sync/state：每类条数、上次拉取时间、待推队列 */
 export type SyncState = {
   logged_in?: boolean
@@ -597,7 +607,19 @@ export type SyncState = {
   last_push?: number
   pending?: number
   pending_local?: number
+  outbox?: SyncOp[]
+  failed?: SyncOp[]
   kinds?: Record<string, SyncKindStat>
+}
+
+/** /api/sync/status：单剧在本地同步快照里的状态（不走外网） */
+export type SyncStatus = {
+  collect?: boolean
+  like?: boolean
+  reserve?: boolean
+  hist_episode?: string
+  hist_position_ms?: number
+  hist_index?: number
 }
 
 export const accountApi = {
@@ -649,6 +671,9 @@ export const accountApi = {
     ),
   /** 同步快照（切到我的页/看同步状态用） */
   syncState: () => get<SyncState>('/api/sync/state'),
+  /** 单剧状态：本地快照里的收藏/点赞/预约，含还没推到云端的本地改动 */
+  syncStatus: (series: string) =>
+    get<SyncStatus>(`/api/sync/status?series=${encodeURIComponent(series)}`),
   /** 立即拉一次云端：收藏、预约、历史、点赞 */
   syncRefresh: () => send<SyncState>('/api/sync/refresh', 'POST', {}),
   /** 批量问分类（真人剧 / 漫剧 / AI剧）：上游不直接给，靠详情里的表头推断 */

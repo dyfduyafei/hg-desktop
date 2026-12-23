@@ -36,6 +36,38 @@
   pointer-events: none;
 }
 
+/* 红绿灯右侧的统一返回：与详情页/播放页同一枚 chevron，
+   默认融入通透标题栏，悬停才浮起淡灰圆底。brand 整体 pointer-events:none
+   （让空白区能拖窗），按钮单独恢复点击。 */
+.backBtn {
+  flex: 0 0 auto;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-2);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.backBtn:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* 主导航页无上一页可退：常驻占位但淡出为纯装饰，鼠标事件交还给标题栏拖拽 */
+.backBtn:disabled {
+  opacity: 0.28;
+  cursor: default;
+  pointer-events: none;
+}
+
 /* 真实 App 图标：画布自带圆角与透明内边距，尺寸略放大以补偿 */
 .logo {
   flex: 0 0 auto;

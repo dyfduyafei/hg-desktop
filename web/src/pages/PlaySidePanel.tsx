@@ -5,6 +5,7 @@ import { useAccount } from '../app/accountStore'
 import { loadDuration, loadPosition } from '../app/playback'
 import { DownloadSheet } from '../components/DownloadSheet'
 import { Icon } from '../components/Icon'
+import { InfiniteLoader } from '../components/InfiniteLoader'
 import css from './PlaySidePanel.module.css'
 
 export type Tab = 'eps' | 'intro' | 'comments' | 'danmaku'
@@ -490,6 +491,7 @@ function CommentsView({
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const [moreErr, setMoreErr] = useState('')
   const reqId = useRef(0)
 
   // 本集随切集换 id；本剧只跟剧 id
@@ -544,7 +546,9 @@ function CommentsView({
     if (!seriesId || !targetId) return
     const rid = ++reqId.current
     setLoading(true)
+    setLoadingMore(false)
     setError('')
+    setMoreErr('')
     setServerItems([])
     setCursor('')
     setHasMore(false)
@@ -576,17 +580,23 @@ function CommentsView({
 
   const loadMore = async () => {
     if (loadingMore || !hasMore || !cursor) return
+    const rid = reqId.current
     setLoadingMore(true)
+    setMoreErr('')
     try {
       const page =
         scope === 'ep' && episodeId
           ? await api.episodeComments(seriesId, episodeId, cursor, 20)
           : await api.comments(seriesId, cursor, 20)
+      // 切集/切「本集·本剧」后旧请求才返回：丢弃，别把上一集的评论混进来。
+      if (rid !== reqId.current) return
       setServerItems((prev) => mergeComments(prev, page.items ?? []))
       setCursor(page.cursor ?? '')
       setHasMore(Boolean(page.has_more))
+      if (page.unavailable) setMoreErr(page.reason || '评论暂时取不到')
     } catch {
-      // 翻页失败保留已加载内容，下次可再点
+      // 翻页失败保留已加载内容，底部给重试，不把整列换成错误页
+      if (rid === reqId.current) setMoreErr('评论加载失败，请稍后重试')
     } finally {
       setLoadingMore(false)
     }
@@ -791,7 +801,8 @@ function CommentsView({
         </div>
       )}
 
-      <div className={css.cmScroll}>
+      {/* scroll-area 让 InfiniteLoader 的哨兵以本容器为 IntersectionObserver root */}
+      <div className={`${css.cmScroll} scroll-area`}>
         {loading ? (
           <div className={css.placeholder}>评论加载中…</div>
         ) : error && items.length === 0 ? (
@@ -951,17 +962,14 @@ function CommentsView({
               })}
             </div>
 
-            <div className={css.moreWrap}>
-              {loadingMore ? (
-                <span className={css.moreTip}>加载中…</span>
-              ) : hasMore ? (
-                <button className={css.moreBtn} onClick={loadMore}>
-                  加载更多
-                </button>
-              ) : (
-                <span className={css.moreTip}>没有更多了</span>
-              )}
-            </div>
+            {/* 上滑到底自动续拉：与片库/排行/我的等页共用同一套哨兵，提前 500px 预加载 */}
+            <InfiniteLoader
+              count={items.length}
+              hasMore={hasMore}
+              loading={loadingMore}
+              error={moreErr}
+              onLoad={() => void loadMore()}
+            />
           </>
         )}
       </div>

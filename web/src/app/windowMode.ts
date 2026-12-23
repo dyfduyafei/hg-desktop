@@ -206,14 +206,25 @@ function saveCompactPos(p: Point): void {
   }
 }
 
-/** 让标题栏空白区走原生窗口拖拽；非 Tauri 环境为空操作。 */
-export function startWindowDrag(): void {
-  if (!desktopRuntime) return
-  try {
-    void getCurrentWindow().startDragging()
-  } catch {
-    /* 权限不足时忽略 */
-  }
+/** 原生 IPC 调用；浏览器预览下 __TAURI_INTERNALS__ 不存在，静默跳过。
+ *  标题栏拖窗统一走 drag_begin / drag_move / drag_end 三命令：不用 Tauri 的
+ *  startDragging()/data-tauri-drag-region，异步 IPC 到 AppKit 时 mouseDown 已派发完，
+ *  会报 "Window move completed without beginning"（见 src-tauri/src/main.rs 头部注释）。 */
+export function titlebarInvoke(cmd: string, args?: unknown): void {
+  const internals = (
+    window as unknown as {
+      __TAURI_INTERNALS__?: { invoke: (c: string, a?: unknown) => Promise<unknown> }
+    }
+  ).__TAURI_INTERNALS__
+  if (!internals) return
+  internals.invoke(cmd, args).catch(() => {})
+}
+
+/** 标题栏空白区判定：控件自己处理交互，不参与拖窗与双击缩放。 */
+export function isDragInteractive(target: EventTarget | null): boolean {
+  return !!(target as HTMLElement | null)?.closest?.(
+    'button, input, textarea, select, a, [role="button"], [role="option"], [role="listbox"], [contenteditable="true"]',
+  )
 }
 
 interface SavedWindowRect {

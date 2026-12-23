@@ -48,6 +48,29 @@ export function replaceNavigate(to: string) {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
+/**
+ * 统一返回：优先后退到进入当前页之前的位置，不新增历史条目。
+ * 直达/无历史可退（或 350ms 内 hash 没变）时，用 replace 落到 fallback，
+ * 避免历史循环。播放页的 exitPlayer、标题栏返回按钮共用这一套。
+ */
+export function goBack(fallback = '/') {
+  const startHash = window.location.hash
+  if (window.history.length <= 1) {
+    replaceNavigate(fallback)
+    return
+  }
+  let moved = false
+  const onHash = () => {
+    moved = true
+  }
+  window.addEventListener('hashchange', onHash, { once: true })
+  window.history.back()
+  window.setTimeout(() => {
+    window.removeEventListener('hashchange', onHash)
+    if (!moved && window.location.hash === startHash) replaceNavigate(fallback)
+  }, 350)
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(parseHash)
   useEffect(() => {

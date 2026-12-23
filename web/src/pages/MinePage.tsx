@@ -276,7 +276,7 @@ export function MinePage() {
       const st = await accountApi.syncRefresh()
       setSync(st)
       await load(tab, '', true, sub)
-      setToast('已和红果云端同步')
+      setToast(st.failed?.length ? `已同步，但还有 ${st.failed.length} 条改动没推到云端` : '已和红果云端同步')
     } catch {
       setToast('同步失败，稍后再试')
     } finally {
@@ -298,6 +298,21 @@ export function MinePage() {
   })()
 
   const syncPending = (sync?.pending ?? 0) + (sync?.pending_local ?? 0)
+  /* 同步失败不再静默：队列里正在重试的错误、重试到上限被放弃的操作、
+     以及某一栏拉取失败，都从 /api/sync/state 带回来，在这里给出可见提示。 */
+  const outboxErr = (sync?.outbox ?? []).find((o) => o.last_error)?.last_error ?? ''
+  const failedOps = sync?.failed ?? []
+  const failedErr = [...failedOps].reverse().find((o) => o.last_error)?.last_error ?? ''
+  const kindErrs = Object.entries(sync?.kinds ?? {})
+    .filter(([, v]) => v.ok === false && v.error)
+    .map(([k, v]) => `${k}: ${v.error}`)
+  const syncErrTitle = [
+    outboxErr ? `队列最近一次推送失败：${outboxErr}` : '',
+    failedErr ? `已放弃的操作最后错误：${failedErr}` : '',
+    ...kindErrs.map((e) => `拉取失败 ${e}`),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   // 切 tab / 切预约分组 / 重新点导航 / 登录态变化都要重拉
   useEffect(() => {
@@ -375,29 +390,43 @@ export function MinePage() {
                       className={css.syncBtn}
                       onClick={() => void doSync()}
                       disabled={syncBusy}
-                      title="从红果云端拉取收藏、预约与观看历史；本机的新改动会排队推回云端"
+                      title="从红果云端拉取收藏、预约与观看历史，并重试本机还没推成功的改动"
                     >
                       {syncBusy ? '同步中…' : '同步'}
                     </button>
                     <em className={css.syncAgo}>{syncBusy ? '正在连接云端…' : syncAgo}</em>
                     {!syncBusy && sync?.logged_in && (
-                      <em className={syncPending ? css.syncPend : `${css.syncPend} ${css.syncOk}`}>
-                        {syncPending ? (
-                          <>
-                            {sync.pending ? `待推 ${sync.pending}` : ''}
-                            {sync.pending && sync.pending_local ? ' · ' : ''}
-                            {sync.pending_local ? `仅本机 ${sync.pending_local}` : ''}
-                          </>
-                        ) : (
-                          <>
-                            云端已同步
-                            <span className={css.syncKinds}>
-                              收藏 {sync.kinds?.collect?.total ?? 0} · 预约{' '}
-                              {sync.kinds?.reserve?.total ?? 0} · 历史 {sync.kinds?.history?.total ?? 0}
-                            </span>
-                          </>
+                      <>
+                        <em
+                          className={syncPending ? css.syncPend : `${css.syncPend} ${css.syncOk}`}
+                          title={syncErrTitle || undefined}
+                        >
+                          {syncPending ? (
+                            <>
+                              {sync.pending ? `待推 ${sync.pending}` : ''}
+                              {sync.pending && sync.pending_local ? ' · ' : ''}
+                              {sync.pending_local ? `仅本机 ${sync.pending_local}` : ''}
+                              {outboxErr ? ' · 推送遇错' : ''}
+                            </>
+                          ) : (
+                            <>
+                              云端已同步
+                              <span className={css.syncKinds}>
+                                收藏 {sync.kinds?.collect?.total ?? 0} · 预约{' '}
+                                {sync.kinds?.reserve?.total ?? 0} · 历史{' '}
+                                {sync.kinds?.history?.total ?? 0}
+                              </span>
+                            </>
+                          )}
+                        </em>
+                        {(failedOps.length > 0 || kindErrs.length > 0) && (
+                          <em className={css.syncFail} title={syncErrTitle || undefined}>
+                            {failedOps.length
+                              ? `${failedOps.length} 条改动没推到云端${failedErr ? ` · ${failedErr}` : ''}`
+                              : `有 ${kindErrs.length} 栏数据拉取失败`}
+                          </em>
                         )}
-                      </em>
+                      </>
                     )}
                   </div>
                 )}

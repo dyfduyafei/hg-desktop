@@ -546,29 +546,8 @@
   color: var(--text-3);
 }
 
-.moreWrap {
-  display: grid;
-  place-items: center;
-  padding: 16px 0 4px;
-}
-
-.moreBtn {
-  padding: 7px 22px;
-  font-size: 12.5px;
-  color: var(--text-2);
-  background: var(--bg-sunken);
-  border-radius: 999px;
-  transition: color 0.15s ease, background 0.15s ease;
-}
-.moreBtn:hover {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.moreTip {
-  font-size: 12px;
-  color: var(--text-3);
-}
+/* 评论触底续拉由 <InfiniteLoader> 统一负责（含加载中/重试/没有更多了），
+   原先的「加载更多」按钮与 .moreWrap/.moreBtn/.moreTip 已移除。 */
 
 /* ---------- 评论滚动区 + 底部输入栏 ---------- */
 

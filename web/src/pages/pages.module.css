@@ -151,6 +151,17 @@
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
 }
+/* 同步失败提示：默认收成一行，完整错误放 title 里，别把名字挤没 */
+.syncFail {
+  flex: 0 1 auto;
+  max-width: 210px;
+  font-style: normal;
+  font-size: 11px;
+  color: #e0574f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* 同步结果的小提示，底部浮一下就走 */
 .toast {

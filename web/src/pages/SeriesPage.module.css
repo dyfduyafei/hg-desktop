@@ -12,9 +12,11 @@
 }
 
 /* 默认融入画布（无底/无边/无阴影），悬停才浮起白底，避免灰底上一块亮白 */
-/* 内容流左上角返回：与播放器同一枚 chevron，透明热区，悬停淡灰圆底 */
+/* 内容流左上角返回：与播放器同一枚 chevron，透明热区，悬停淡灰圆底。
+   现已统一到全局标题栏红绿灯右侧（TopBar .backBtn），此处不再显示；
+   错误态的 .backBtn 文字按钮仍保留。 */
 .back {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   width: 32px;

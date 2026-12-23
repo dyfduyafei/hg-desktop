@@ -21,7 +21,7 @@ import { FeedPage } from '../pages/FeedPage'
 import { useMoyuController } from '../app/moyu'
 import { PlayPage } from '../pages/PlayPage'
 import { DownloadHud } from '../components/DownloadHud'
-import { useCompact } from '../app/windowMode'
+import { useImmersive } from '../app/windowMode'
 import { clearResumeCard, usePlaySession } from '../app/playSession'
 import css from './AppShell.module.css'
 
@@ -129,9 +129,10 @@ export function AppShell({ route }: { route: Route }) {
   }, [refreshAccount])
 
   const isPlay = route.group === 'play'
-  // 默认播放页与推荐流共用同一套桌面框架；只有用户主动进入 compact 小窗时才收起全局 chrome。
-  const compact = useCompact()
-  const chromeHidden = isPlay && compact
+  // 沉浸窄窗（竖屏收窄 / compact 迷你窗）隐藏整条标题栏（含全局搜索）、侧栏与假红绿灯，
+  // 让播放画面铺满；常规窗口与推荐流仍共用一套桌面框架。
+  const immersive = useImmersive()
+  const chromeHidden = isPlay && immersive
 
   // C 全局小窗：开启总开关且为 watch 模式时，离开 /play 不卸载 PlayPage，以应用内浮层常驻。
   const session = usePlaySession()
