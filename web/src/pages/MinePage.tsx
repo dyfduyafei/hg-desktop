@@ -7,7 +7,7 @@ import { MINE_TABS } from '../app/nav'
 import { navigate, useRoute } from '../app/router'
 import { useRefreshNonce } from '../app/navStore'
 import { isLoggedIn, useAccount } from '../app/accountStore'
-import { accountApi, img, type MineItem, type MineList, type SyncState } from '../api'
+import { accountApi, img, triggerSync, type MineItem, type MineList, type SyncState } from '../api'
 import { reservedAll } from '../app/reserveStore'
 import { HISTORY_EVENT, loadDuration, loadPosition } from '../app/playback'
 import css from './pages.module.css'
@@ -26,6 +26,15 @@ const FETCHERS: Record<string, (cursor: string, sub: ReserveSub) => Promise<Mine
   reserve: (cursor, sub) => accountApi.reserve(sub === 'online', cursor),
   like: (cursor) => accountApi.like(cursor),
   follow: (cursor) => accountApi.follow(cursor),
+}
+
+/** 切到某个 tab 时定向补拉对应的同步快照；追剧(书架)不在快照分类里 */
+const TAB_SYNC_KIND: Record<string, 'collect' | 'reserve' | 'history' | 'like' | null> = {
+  history: 'history',
+  fav: 'collect',
+  reserve: 'reserve',
+  like: 'like',
+  follow: null,
 }
 
 const EMPTY_TEXT: Record<string, string> = {
@@ -235,6 +244,8 @@ export function MinePage() {
       return
     }
     let alive = true
+    // 进页面就打一次全类触发式拉取（内核按类节流），随后读到的本地状态会更接近云端
+    triggerSync('all')
     void accountApi
       .syncState()
       .then((st) => {
@@ -321,6 +332,9 @@ export function MinePage() {
     setHasMore(false)
     setReason('')
     void load(tab, '', true, sub)
+    // 切 tab 定向补拉对应分类的快照（冷却由内核掌管）
+    const kind = TAB_SYNC_KIND[tab]
+    if (kind) triggerSync(kind)
   }, [tab, sub, nonce, load])
 
   // 从播放页返回：静默刷新历史（不清空当前列表，避免闪骨架）

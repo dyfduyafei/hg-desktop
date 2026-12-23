@@ -22,6 +22,85 @@ const BOARD_DESC: Record<string, string> = {
   新季榜: '系列剧新一季的热度排名',
 }
 
+/** 榜单/标签图标：官方口径，推荐与热度用火焰，评分是六边形套中空星，预约是日历带中空对勾 */
+type IconKind = 'flame' | 'score' | 'calendar' | 'search' | 'bell' | 'star'
+
+function RankIcon({ kind, size = 14 }: { kind: IconKind; size?: number }) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" className={css.icon}>
+      {kind === 'flame' && (
+        <path
+          d="M8.6 1.2c.4 2.4-.2 3.8-1.5 5.4.2-1.4-.2-2.3-.9-3-.3 1.4-.9 2.3-.9 3.6 0 .8-1 1.8-1 3.1a4.1 4.1 0 0 0 8.2 0c0-2.8-1.3-5-3.9-9.1Z"
+          fill="currentColor"
+        />
+      )}
+      {kind === 'score' && (
+        <path
+          d="M8 1.1 14.2 4.7v6.6L8 14.9 1.8 11.3V4.7Z M8 3.7 9.09 6.5 12.09 6.67 9.76 8.57 10.53 11.48 8 9.85 5.47 11.48 6.24 8.57 3.91 6.67 6.91 6.5Z"
+          fill="currentColor"
+          fillRule="evenodd"
+        />
+      )}
+      {kind === 'calendar' && (
+        <>
+          <path
+            d="M4.2 3.2h7.6a2.4 2.4 0 0 1 2.4 2.4v6.4a2.4 2.4 0 0 1-2.4 2.4H4.2a2.4 2.4 0 0 1-2.4-2.4V5.6a2.4 2.4 0 0 1 2.4-2.4Z M4.5 9.1 6.8 11.4 11.6 6.7 10.5 5.7 6.8 9.4 5.6 8.2Z"
+            fill="currentColor"
+            fillRule="evenodd"
+          />
+          <path d="M4.5 1.7h1.7v2.4H4.5zM9.8 1.7h1.7v2.4H9.8z" fill="currentColor" />
+        </>
+      )}
+      {kind === 'search' && (
+        <>
+          <circle cx="6.9" cy="6.9" r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="m10.4 10.4 4 4" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+        </>
+      )}
+      {kind === 'bell' && (
+        <>
+          <path
+            d="M8 1.5a1.1 1.1 0 0 1 1.1 1.1v.5a4.7 4.7 0 0 1 3.3 4.5v3.1l1 1.4a.7.7 0 0 1-.6 1.1H3.2a.7.7 0 0 1-.6-1.1l1-1.4V7.6a4.7 4.7 0 0 1 3.3-4.5v-.5A1.1 1.1 0 0 1 8 1.5Z"
+            fill="currentColor"
+          />
+          <path d="M6.3 13.6h3.4a1.7 1.7 0 0 1-3.4 0Z" fill="currentColor" />
+        </>
+      )}
+      {kind === 'star' && (
+        <path
+          d="m8 1.5 2.03 4.11 4.54.66-3.28 3.2.77 4.52L8 11.86l-4.06 2.13.77-4.52-3.28-3.2 4.54-.66Z"
+          fill="currentColor"
+        />
+      )}
+    </svg>
+  )
+}
+
+/**
+ * 右上指标图标跟着官方返回的 score 文案走：
+ * 「994万推荐」「712万热搜」「3455万期待」「9.6分」「60.8万人在追」。
+ * 文案对不上时退回当前榜单胶囊的图标。
+ */
+function scoreIcon(score: string, fallback: IconKind | null): IconKind | null {
+  if (/热搜|搜索/.test(score)) return 'search'
+  if (/期待|预约/.test(score)) return 'calendar'
+  if (/在追|追更/.test(score)) return 'bell'
+  if (/分|评分/.test(score)) return 'score'
+  if (/推荐|热度/.test(score)) return 'flame'
+  if (/收藏|臻果/.test(score)) return 'star'
+  return fallback
+}
+
+/** 榜单名 → 图标；没规定的榜（新剧/必看等）不加图标 */
+function boardIcon(name: string): IconKind | null {
+  if (/推荐|热播|热度/.test(name)) return 'flame'
+  if (/臻果|收藏/.test(name)) return 'star'
+  if (/预约/.test(name)) return 'calendar'
+  if (/热搜/.test(name)) return 'search'
+  if (/追更/.test(name)) return 'bell'
+  return null
+}
+
 const TYPE_NAME: Record<number, string> = {
   1: '真人剧',
   1001: '真人剧',
@@ -129,8 +208,7 @@ export function RankPage() {
 
   const boards: RankBoard[] = contents.find((c) => c.id === content)?.boards ?? contents[0]?.boards ?? []
   const curBoard = boards.find((b) => b.id === board)
-  const boardName = curBoard?.name || ''
-  const desc = BOARD_DESC[boardName] || ''
+  const desc = BOARD_DESC[curBoard?.name || ''] || ''
   const history: RankPeriod[] = curBoard?.history || []
 
   // 档期：先一行总榜，再按年份倒序排月榜
@@ -201,9 +279,8 @@ export function RankPage() {
 
   return (
     <div className={base.page}>
-      <div className={css.head}>
-        <h1 className={base.title}>排行榜</h1>
-        <div className={css.contents}>
+      <div className={css.panel}>
+        <div className={css.contentTabs}>
           {contents.map((c) => (
             <button
               key={c.id}
@@ -211,7 +288,7 @@ export function RankPage() {
               onClick={() => {
                 if (c.id === content) return
                 const defaultBoard = c.boards?.[0]?.id || ''
-                // 立即切换分类胶囊与左侧默认榜，不等接口返回
+                // 立即切换分类与榜单胶囊，不等接口返回
                 setContent(c.id)
                 setBoard(defaultBoard)
                 setPeriod('')
@@ -229,94 +306,94 @@ export function RankPage() {
               <i key={`sk-c-${i}`} className={`${css.sk} ${css.skCTab}`} style={{ width: w }} />
             ))}
         </div>
-      </div>
 
-      <div className={css.body}>
-        <aside className={css.boards}>
-          {boards.map((b) => (
-            <button
-              key={b.id}
-              className={b.id === board ? `${css.board} ${css.boardOn}` : css.board}
-              onClick={() => {
-                if (b.id === board) return
-                // 立即切换左侧榜单胶囊，不等接口返回
-                setBoard(b.id)
-                setPeriod('')
-                setItems([])
-                void load(content, b.id, 'reset', '')
-              }}
-            >
-              {b.name}
-            </button>
-          ))}
-          {boards.length === 0 &&
-            loading &&
-            !error &&
-            [72, 62, 78, 58, 70, 64, 54].map((w, i) => (
-              <i key={`sk-b-${i}`} className={`${css.sk} ${css.skBoard}`} style={{ width: w }} />
-            ))}
-        </aside>
-
-        <div className={`${css.main} scroll-area`} ref={scrollRef}>
-          <div className={css.boardHead}>
-            <h2>{boardName || '排行榜'}</h2>
-            <span>{desc ? `${todayLabel()} · ${desc}` : todayLabel()}</span>
-            {history.length > 0 && (
-              <div className={css.histWrap} ref={histRef}>
+        <div className={css.boardRow}>
+          <div className={css.boardScroller}>
+            {boards.map((b) => {
+              const icon = boardIcon(b.name)
+              return (
                 <button
-                  className={histOpen ? `${css.histBtn} ${css.histBtnOn}` : css.histBtn}
+                  key={b.id}
+                  className={b.id === board ? `${css.board} ${css.boardOn}` : css.board}
                   onClick={() => {
-                    setHistOpen((v) => !v)
-                    setHistYear(period.slice(5, 9))
+                    if (b.id === board) return
+                    // 立即切换榜单胶囊，不等接口返回
+                    setBoard(b.id)
+                    setPeriod('')
+                    setItems([])
+                    void load(content, b.id, 'reset', '')
                   }}
-                  title="切换总榜 / 月榜"
                 >
-                  <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
-                    <rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                    <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.8" fill="none" />
-                  </svg>
-                  {periodLabel}
-                  <i className={css.caret} />
+                  {icon && <RankIcon kind={icon} size={14} />}
+                  {b.name}
                 </button>
-
-                {histOpen && (
-                  <div className={css.histPop}>
-                    {total && (
-                      <button
-                        className={period === total.id ? `${css.histAll} ${css.histAllOn}` : css.histAll}
-                        onClick={() => pickPeriod(total.id)}
-                      >
-                        {total.name || '总榜'}
-                      </button>
-                    )}
-                    <div className={css.histYears}>
-                      {years.map((g) => (
-                        <button
-                          key={g.year}
-                          className={g.year === yearShown ? `${css.histYear} ${css.histYearOn}` : css.histYear}
-                          onClick={() => setHistYear(g.year)}
-                        >
-                          {g.year}年
-                        </button>
-                      ))}
-                    </div>
-                    <div className={css.histMonths}>
-                      {(years.find((g) => g.year === yearShown)?.items || []).map((h) => (
-                        <button
-                          key={h.id}
-                          className={period === h.id ? `${css.histMon} ${css.histMonOn}` : css.histMon}
-                          onClick={() => pickPeriod(h.id)}
-                        >
-                          {Number(h.id.slice(9))}月
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+              )
+            })}
+            {boards.length === 0 &&
+              loading &&
+              !error &&
+              [72, 62, 78, 58, 70, 64, 54].map((w, i) => (
+                <i key={`sk-b-${i}`} className={`${css.sk} ${css.skBoard}`} style={{ width: w }} />
+              ))}
           </div>
 
+          {history.length > 0 && (
+            <div className={css.histWrap} ref={histRef}>
+              <button
+                className={histOpen ? `${css.histBtn} ${css.histBtnOn}` : css.histBtn}
+                onClick={() => {
+                  setHistOpen((v) => !v)
+                  setHistYear(period.slice(5, 9))
+                }}
+                title={`${todayLabel()} · ${desc || '切换总榜 / 月榜'}`}
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden>
+                  <rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="1.8" fill="none" />
+                </svg>
+                {periodLabel}
+                <i className={css.caret} />
+              </button>
+
+              {histOpen && (
+                <div className={css.histPop}>
+                  {total && (
+                    <button
+                      className={period === total.id ? `${css.histAll} ${css.histAllOn}` : css.histAll}
+                      onClick={() => pickPeriod(total.id)}
+                    >
+                      {total.name || '总榜'}
+                    </button>
+                  )}
+                  <div className={css.histYears}>
+                    {years.map((g) => (
+                      <button
+                        key={g.year}
+                        className={g.year === yearShown ? `${css.histYear} ${css.histYearOn}` : css.histYear}
+                        onClick={() => setHistYear(g.year)}
+                      >
+                        {g.year}年
+                      </button>
+                    ))}
+                  </div>
+                  <div className={css.histMonths}>
+                    {(years.find((g) => g.year === yearShown)?.items || []).map((h) => (
+                      <button
+                        key={h.id}
+                        className={period === h.id ? `${css.histMon} ${css.histMonOn}` : css.histMon}
+                        onClick={() => pickPeriod(h.id)}
+                      >
+                        {Number(h.id.slice(9))}月
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className={`${css.main} scroll-area`} ref={scrollRef}>
           {error && (
             <div className={base.state}>
               <p className={base.stateText}>榜单没拉下来：{error}</p>
@@ -356,7 +433,7 @@ export function RankPage() {
                       <b>{r.title}</b>
                       {r.score && (
                         <em className={css.heat}>
-                          <i className={css.flame} />
+                          <RankIcon kind={scoreIcon(String(r.score), boardIcon(curBoard?.name || '')) || 'flame'} size={15} />
                           {r.score}
                         </em>
                       )}
@@ -402,12 +479,16 @@ export function RankPage() {
                       <span className={css.chips}>
                         {r.rating && (
                           <i className={`${css.chip} ${css.rate}`}>
+                            <RankIcon kind="score" size={13} />
                             评分{String(r.rating).replace(/分$/, '')}
                           </i>
                         )}
                         {isFresh(r.created_at) && <i className={`${css.chip} ${css.fresh}`}>新剧</i>}
                         {typeof r.heat === 'number' && r.heat > 0 && !scoreIsHeat && (
-                          <i className={css.chip}>{fmtNum(r.heat)}热度</i>
+                          <i className={css.chip}>
+                            <RankIcon kind="flame" size={13} />
+                            {fmtNum(r.heat)}热度
+                          </i>
                         )}
                         {typeof r.follow_count === 'number' && r.follow_count > 0 && (
                           <i className={css.chip}>{fmtNum(r.follow_count)}收藏</i>
@@ -433,7 +514,7 @@ export function RankPage() {
                   <div className={css.skInfo}>
                     <i className={`${css.sk} ${css.skTitle}`} />
                     <i className={`${css.sk} ${css.skMeta}`} />
-                    <i className={`${css.sk} ${css.skHot}`} />
+                    <i className={`${css.sk} ${css.skDesc}`} />
                     <span className={css.skChips}>
                       <i className={`${css.sk} ${css.skChip}`} />
                       <i className={`${css.sk} ${css.skChip}`} style={{ width: 64 }} />

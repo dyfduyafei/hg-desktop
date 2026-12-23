@@ -33,45 +33,95 @@ export function getEpisodesCached(seriesId: string): Promise<Episode[]> {
   return task
 }
 
-const warmingStreams = new Map<string, Promise<void>>()
+const WARM_TTL = 10 * 60_000
+const WARM_MAX = 24
+type WarmEntry = { task: Promise<void>; timer: number }
+type WarmProbe = { key: string; at: number; ok: boolean; ms: number }
+const warmingStreams = new Map<string, WarmEntry>()
+let lastProbe: WarmProbe | null = null
 
-/** 预热某一集的边播边解密路由；重复调用合并为同一个请求。 */
-export function warmVStream(episodeId: string, quality = loadDefQuality()): Promise<void> {
+/** 首字节探测：让内核注册流式路由 / 刷新已注册路由的 lastUse，随后立即断开，不下载视频字节。 */
+async function probeVStream(episodeId: string, quality: string): Promise<void> {
+  const started = Date.now()
+  const key = `${episodeId}|${quality}`
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 30000)
+  try {
+    const url = await vstreamUrl(episodeId, quality)
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!res.ok) throw new Error(`warm stream ${res.status}`)
+    await res.body?.cancel().catch(() => undefined)
+    lastProbe = { key, at: Date.now(), ok: true, ms: Date.now() - started }
+  } catch (err) {
+    lastProbe = { key, at: Date.now(), ok: false, ms: Date.now() - started }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 记录/续期占位；重复 set 时刷新 LRU 顺序并重置计时器。 */
+function keepWarm(key: string, task: Promise<void>) {
+  const prev = warmingStreams.get(key)
+  if (prev) {
+    window.clearTimeout(prev.timer)
+    warmingStreams.delete(key)
+  }
+  const timer = window.setTimeout(() => {
+    if (warmingStreams.get(key)?.timer === timer) warmingStreams.delete(key)
+  }, WARM_TTL)
+  warmingStreams.set(key, { task, timer })
+  if (warmingStreams.size > WARM_MAX) {
+    const oldest = warmingStreams.keys().next().value
+    if (oldest) {
+      const e = warmingStreams.get(oldest)
+      if (e) window.clearTimeout(e.timer)
+      warmingStreams.delete(oldest)
+    }
+  }
+}
+
+/**
+ * 预热某一集的边播边解密路由；重复调用合并为同一个请求。
+ *
+ * refresh = true 时即使已有占位也补一次首字节探测：内核 hgstream 的 LRU 按请求
+ * 到达时间 lastUse 淘汰已就绪路由，长剧播放到一半时用它给「下一集」续期，
+ * 避免真要切集时路由已被挤掉、又得现场重新解析。
+ */
+export function warmVStream(
+  episodeId: string,
+  quality = loadDefQuality(),
+  refresh = false,
+): Promise<void> {
   if (!episodeId) return Promise.resolve()
   const key = `${episodeId}|${quality}`
   const hit = warmingStreams.get(key)
-  if (hit) return hit
+  if (hit && !refresh) return hit.task
 
-  const task = (async () => {
-    const url = await vstreamUrl(episodeId, quality)
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => controller.abort(), 30000)
-    try {
-      // 只要响应头返回，就说明内核路由已经注册；取 1 字节后立刻断开，避免偷跑流量。
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: { Range: 'bytes=0-0' },
-        cache: 'no-store',
-        signal: controller.signal,
-      })
-      if (!res.ok) throw new Error(`warm stream ${res.status}`)
-      await res.body?.cancel().catch(() => undefined)
-    } finally {
-      window.clearTimeout(timer)
-    }
-  })().catch(() => {
+  const task = probeVStream(episodeId, quality).catch(() => {
     // 预热失败不影响真正起播；删除占位后允许播放时重新解析。
-    warmingStreams.delete(key)
+    const cur = warmingStreams.get(key)
+    if (cur && cur.task === task) {
+      window.clearTimeout(cur.timer)
+      warmingStreams.delete(key)
+    }
   })
-
-  warmingStreams.set(key, task)
-  void task.finally(() => {
-    // 成功记录保留一小段时间，避免相邻滑动反复发探测请求；内核自身也有路由 LRU。
-    window.setTimeout(() => {
-      if (warmingStreams.get(key) === task) warmingStreams.delete(key)
-    }, 60_000)
-  })
+  keepWarm(key, task)
   return task
+}
+
+/** 调试浮层用：预热占位与最近一次探测的只读快照，不触发任何请求。 */
+export function warmDebug(): { size: number; keys: string[]; last: WarmProbe | null } {
+  return {
+    size: warmingStreams.size,
+    keys: [...warmingStreams.keys()],
+    last: lastProbe ? { ...lastProbe } : null,
+  }
 }
 
 /** 预热一部剧的续播集（没有观看记录时预热第一集）。 */

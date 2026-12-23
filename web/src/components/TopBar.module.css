@@ -135,11 +135,6 @@
   background: var(--bg-hover);
   color: var(--text);
 }
-.iconBtnActive,
-.iconBtnActive:hover {
-  color: var(--accent);
-}
-
 .themeIconWrap {
   position: relative;
   display: block;

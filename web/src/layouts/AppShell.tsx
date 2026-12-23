@@ -21,7 +21,7 @@ import { FeedPage } from '../pages/FeedPage'
 import { useMoyuController } from '../app/moyu'
 import { PlayPage } from '../pages/PlayPage'
 import { DownloadHud } from '../components/DownloadHud'
-import { useImmersive } from '../app/windowMode'
+import { useFrameFill, useImmersive } from '../app/windowMode'
 import { clearResumeCard, usePlaySession } from '../app/playSession'
 import css from './AppShell.module.css'
 
@@ -129,10 +129,11 @@ export function AppShell({ route }: { route: Route }) {
   }, [refreshAccount])
 
   const isPlay = route.group === 'play'
-  // 沉浸窄窗（竖屏收窄 / compact 迷你窗）隐藏整条标题栏（含全局搜索）、侧栏与假红绿灯，
-  // 让播放画面铺满；常规窗口与推荐流仍共用一套桌面框架。
+  // 沉浸窄窗（compact 迷你窗）隐藏整条标题栏（含全局搜索）、侧栏与假红绿灯，
+  // 让播放画面铺满；「画面铺满」开启时常规大窗也走同一套，关闭后回到桌面框架。
   const immersive = useImmersive()
-  const chromeHidden = isPlay && immersive
+  const frameFill = useFrameFill()
+  const chromeHidden = isPlay && (immersive || frameFill)
 
   // C 全局小窗：开启总开关且为 watch 模式时，离开 /play 不卸载 PlayPage，以应用内浮层常驻。
   const session = usePlaySession()
@@ -149,7 +150,7 @@ export function AppShell({ route }: { route: Route }) {
 
   return (
     <div className={`${css.shell} ${isPlay ? css.shellPlay : ''}`}>
-      {/* 仅浏览器预览：补一组假红绿灯，方便对比顶栏对齐；竖屏沉浸态隐藏 */}
+      {/* 仅浏览器预览：补一组假红绿灯，方便对比顶栏对齐；沉浸态隐藏 */}
       {!chromeHidden && <FakeTrafficLights />}
       <LoginSheet />
       {!chromeHidden && <TopBar />}
@@ -172,7 +173,7 @@ export function AppShell({ route }: { route: Route }) {
             </div>
           )}
         </main>
-        {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出；竖屏沉浸态隐藏 */}
+        {/* 悬浮导航：不占布局，盖在主内容上，左缘悬停滑出；沉浸态隐藏 */}
         {!chromeHidden && <SideNav />}
       </div>
       {/* 长列表一键回顶；播放页是独立沉浸布局，不显示 */}

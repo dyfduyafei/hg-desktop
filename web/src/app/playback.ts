@@ -212,6 +212,18 @@ export function saveHudHide(s: number) {
   localStorage.setItem(HUD_HIDE_KEY, String(s))
 }
 
+/** 浮层面板透明度（0–100，数值越大越透），默认 40。
+    作用于播放设置 / 弹幕设置 / 倍速 / 清晰度 / 表情等向上弹出的面板，
+    不含挤压式抽屉与全局设置页。 */
+const PANEL_TRANSPARENCY_KEY = 'hg.play.panelTransparency'
+export function loadPanelTransparency(): number {
+  const raw = localStorage.getItem(PANEL_TRANSPARENCY_KEY)
+  return raw == null ? 40 : clampNum(raw, 0, 100, 40)
+}
+export function savePanelTransparency(v: number) {
+  localStorage.setItem(PANEL_TRANSPARENCY_KEY, String(v))
+}
+
 /** 长按画面的临时倍速（绝对速度），默认 3× */
 export function loadBoostMul(): number {
   return clampNum(localStorage.getItem(BOOST_KEY), 2, 4, 3)
@@ -226,14 +238,6 @@ export function loadBoostOn(): boolean {
 }
 export function saveBoostOn(on: boolean) {
   localStorage.setItem(BOOST_ON_KEY, on ? '1' : '0')
-}
-
-/** 进入播放页时是否默认展开右侧抽屉；默认开，只有显式存 '0' 才关 */
-export function loadDrawerOpen(): boolean {
-  return localStorage.getItem('hg.play.drawer') !== '0'
-}
-export function saveDrawerOpen(on: boolean) {
-  localStorage.setItem('hg.play.drawer', on ? '1' : '0')
 }
 
 /** 默认静音起播：默认关；开启后每个新播放器实例以静音创建（也更易满足自动播放策略） */
@@ -263,4 +267,15 @@ export function loadDebug(): boolean {
 }
 export function saveDebug(on: boolean) {
   localStorage.setItem('hg.dev.debug', on ? '1' : '0')
+}
+
+/** 开发选项：调试浮层详细程度；默认中等。设置页连点版本号后才会出现配置项。 */
+export type DebugLevel = 'simple' | 'medium' | 'full'
+const DEBUG_LEVEL_KEY = 'hg.play.debugLevel'
+export function loadDebugLevel(): DebugLevel {
+  const v = localStorage.getItem(DEBUG_LEVEL_KEY)
+  return v === 'simple' || v === 'full' ? v : 'medium'
+}
+export function saveDebugLevel(level: DebugLevel) {
+  localStorage.setItem(DEBUG_LEVEL_KEY, level)
 }

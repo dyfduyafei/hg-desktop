@@ -118,10 +118,3 @@
   pointer-events: auto;
   transform: translateY(-50%);
 }
-
-/* 播放器清屏时：悬浮导航整条隐去，恢复即回来 */
-:global(html[data-hg-clean='1']) .rail {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%) translateX(-18px);
-}

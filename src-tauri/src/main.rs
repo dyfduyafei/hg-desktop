@@ -127,7 +127,7 @@ fn schedule_traffic_light_alignment(app: tauri::AppHandle, window: tauri::Webvie
     });
 }
 
-/// 竖屏/小窗收窄后 macOS 会按新宽度重排 titlebar 容器，把红绿灯推到标题栏下方；
+/// 小窗/画面铺满收窄后 macOS 会按新宽度重排 titlebar 容器，把红绿灯推到标题栏下方；
 /// 窗口拉宽则自动恢复。Resized 当时的单次对齐常被随后的系统布局覆盖，所以按启动
 /// 时同样的节奏延迟补几次。递增序号去重：拖动窗口连续 Resized 时只有最新任务存活。
 #[cfg(target_os = "macos")]
@@ -631,6 +631,38 @@ fn set_window_alpha(app: tauri::AppHandle, alpha: f64) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// 画面铺满：给 NSWindow 设内容区宽高比，用户手动拖边框时由 AppKit 直接等比缩放，
+/// 不需要前端监听 Resized 再 setSize 纠偏（那样会抖）。传 null / <=0 用 NSZeroSize 取消约束。
+#[tauri::command]
+fn set_window_aspect_ratio(app: tauri::AppHandle, ratio: Option<f64>) -> Result<(), String> {
+    let r = ratio.unwrap_or(0.0);
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        unsafe {
+            use objc2_foundation::NSSize;
+            if let Some(win) = handle.get_webview_window("main") {
+                if let Ok(ptr) = win.ns_window() {
+                    let ns = ptr as *mut objc2::runtime::AnyObject;
+                    if !ns.is_null() {
+                        let s = if r > 0.0 {
+                            NSSize::new(r, 1.0)
+                        } else {
+                            NSSize::new(0.0, 0.0)
+                        };
+                        let _: () = objc2::msg_send![ns, setContentAspectRatio: s];
+                    }
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (&handle, r);
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -680,6 +712,7 @@ fn main() {
             drag_end,
             titlebar_double_click,
             set_window_alpha,
+            set_window_aspect_ratio,
             core_url,
             build_info,
             update_check,

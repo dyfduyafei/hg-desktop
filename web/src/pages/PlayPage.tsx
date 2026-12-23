@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import {
   api,
   accountApi,
+  coreUrl,
   streamUrl,
   vstreamUrl,
   QUALITIES,
@@ -17,23 +18,23 @@ import {
   applyWindowMode,
   desktopRuntime,
   isDragInteractive,
-  loadAutoPortrait,
-  saveAutoPortrait,
+  setFrameFill,
+  setMainAlwaysOnTop,
   titlebarInvoke,
   useCompact,
-  usePortrait,
+  useFrameFill,
+  useImmersive,
+  useMainAlwaysOnTop,
 } from '../app/windowMode'
+import { toggleMoyu, useMoyu } from '../app/moyu'
 import {
   endPlaySession,
   getPlaySettings,
-  setBgPlayEnabled,
-  setLeaveMode,
   setPlayIdentity,
   setResumeCard,
-  usePlaySession,
 } from '../app/playSession'
 import { EmojiText, useEmojiPictures } from '../app/emoji'
-import { getEpisodesCached, warmVStream } from '../app/prefetch'
+import { getEpisodesCached, warmDebug, warmVStream } from '../app/prefetch'
 import {
   fmtClock,
   loadAutoNext,
@@ -41,11 +42,12 @@ import {
   loadBoostOn,
   loadDefQuality,
   loadDefRate,
-  loadDrawerOpen,
   loadDebug,
+  loadDebugLevel,
   loadDuration,
   loadGuides,
   loadHudHide,
+  loadPanelTransparency,
   loadPosition,
   notifyHistoryChanged,
   PLAY_RATES,
@@ -54,12 +56,12 @@ import {
   saveBoostOn,
   saveDefQuality,
   saveDefRate,
-  saveDrawerOpen,
   saveDebug,
   saveDuration,
   saveGuides,
   saveHudHide,
   saveLastEpisode,
+  savePanelTransparency,
   savePosition,
 } from '../app/playback'
 import { ArtStage } from './ArtStage'
@@ -116,7 +118,6 @@ type DmSet = {
   lanes: number
   block: string
   merge: boolean
-  cleanHide: boolean
 }
 
 const DM_DEFAULT: DmSet = {
@@ -128,7 +129,6 @@ const DM_DEFAULT: DmSet = {
   lanes: 12,
   block: '',
   merge: true,
-  cleanHide: false,
 }
 
 /** 同一句话在该窗口内重复出现时合并成一条并计 ×N */
@@ -189,8 +189,6 @@ export function PlayPage({
   const seriesId = route.group === 'play' ? urlSeriesId : lockedRoute.seriesId
   const routeNumber = route.group === 'play' ? urlNumber : lockedRoute.routeNumber
 
-  const bgSession = usePlaySession()
-
   const [detail, setDetail] = useState<SeriesDetail | null>(null)
   const [eps, setEps] = useState<Episode[]>([])
   const [idx, setIdx] = useState(0)
@@ -203,18 +201,22 @@ export function PlayPage({
   const [rate, setRate] = useState<number>(defRate)
   const [autoNext, setAutoNext] = useState<boolean>(loadAutoNext)
   const [hudHide, setHudHide] = useState<number>(loadHudHide)
+  const [panelTransparency, setPanelTransparency] = useState<number>(loadPanelTransparency)
   const [boostOn, setBoostOn] = useState<boolean>(loadBoostOn)
   const [boostMul, setBoostMul] = useState<number>(loadBoostMul)
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(loadDrawerOpen)
   /* 开发选项：显示布局参考线 / 调试浮层 */
   const [guides, setGuides] = useState<boolean>(loadGuides)
   const [dbg, setDbg] = useState<boolean>(loadDebug)
   const [dbgTick, setDbgTick] = useState(0)
+  /* 调试浮层采样值：详细档的内核/同步状态（帧率走 ref，避免多一次 render） */
+  const [dbgFx, setDbgFx] = useState({ core: '—', sync: '—' })
   const [loadMs, setLoadMs] = useState(0)
   const [boosting, setBoosting] = useState(false)
   const [showPlaySet, setShowPlaySet] = useState(false)
   const [phase, setPhase] = useState<Phase>('meta')
   const [prep, setPrep] = useState(0)
+  /* 准备遮罩延迟出现：切集时先沿用上一帧画面，短等待不再闪一屏转圈 */
+  const [prepMaskOn, setPrepMaskOn] = useState(false)
   const [errMsg, setErrMsg] = useState('')
   const [retryTick, setRetryTick] = useState(0)
   /* 标记走旧「整集下载/重封装」兜底链路的分集；空表示默认流式代理 */
@@ -227,6 +229,8 @@ export function PlayPage({
   const [duration, setDuration] = useState(0)
   /* 视频原始分辨率：弹幕只飞在真实画面里，不铺到左右黑边 */
   const [vidSize, setVidSize] = useState({ w: 720, h: 1280 })
+  /* 真实分辨率是否已拿到：拿到前不按默认 720×1280 去收窗口，避免先竖后横跳一下 */
+  const [ratioKnown, setRatioKnown] = useState(false)
   /* 弹幕 */
   const [dm, setDm] = useState<DanmakuItem[]>([])
   /* 弹幕偏好：开关 / 不透明度 / 字号 / 速度 / 区域 / 行数 / 屏蔽词 / 合并 / 清屏 */
@@ -245,8 +249,8 @@ export function PlayPage({
   })
   /* 控件区里的弹幕设置面板 / 发弹幕输入条 */
   const [showDmSet, setShowDmSet] = useState(false)
-  /* 清屏：只留画面与弹幕，控件全部让开 */
-  const [clean, setClean] = useState(false)
+  /* 画面铺满：共享状态，AppShell 据此一并隐藏桌面 chrome；仅内存态，默认关 */
+  const frameFill = useFrameFill()
   const [dmFocus, setDmFocus] = useState(false)
   const [dmText, setDmText] = useState('')
   const [dmSending, setDmSending] = useState(false)
@@ -259,22 +263,43 @@ export function PlayPage({
   const [seeking, setSeeking] = useState<number | null>(null)
   const [buffered, setBuffered] = useState(0)
 
-  /* 清屏时通知外壳：把左侧悬浮导航一并收起（沉浸态不留任何浮层） */
-  useEffect(() => {
-    const el = document.documentElement
-    if (clean) el.dataset.hgClean = '1'
-    else delete el.dataset.hgClean
-    return () => {
-      delete el.dataset.hgClean
-    }
-  }, [clean])
-
   /* 开发选项：调试浮层每 500ms 刷新一次数值 */
   useEffect(() => {
     if (!dbg) return
     const t = window.setInterval(() => setDbgTick((v) => v + 1), 500)
     return () => window.clearInterval(t)
   }, [dbg])
+
+  /* 调试采样：帧率按 500ms tick 差分；仅详细档每 2s 探一次内核与同步状态，失败静默 */
+  useEffect(() => {
+    if (!dbg) return
+    const v = artRef.current?.video as HTMLVideoElement | undefined
+    const q = v?.getVideoPlaybackQuality?.()
+    const now = performance.now()
+    const s = dbgSampleRef.current
+    const fps = s.at && q ? Math.max(0, (q.totalVideoFrames - s.frames) / ((now - s.at) / 1000)) : 0
+    s.frames = q?.totalVideoFrames ?? 0
+    s.at = now
+    s.fps = fps
+    if (loadDebugLevel() !== 'full' || Date.now() - s.coreAt < 2000) return
+    s.coreAt = Date.now()
+    void (async () => {
+      const started = performance.now()
+      try {
+        const root = await coreUrl()
+        const res = await fetch(`${root}/api/health`, { cache: 'no-store' })
+        setDbgFx((prev) => ({ ...prev, core: res.ok ? `在线 · ${Math.round(performance.now() - started)}ms` : `HTTP ${res.status}` }))
+      } catch {
+        setDbgFx((prev) => ({ ...prev, core: '离线' }))
+      }
+      try {
+        const st = await accountApi.syncState()
+        setDbgFx((prev) => ({ ...prev, sync: `待推 ${st.pending ?? 0} · 失败 ${(st.failed ?? []).length}` }))
+      } catch {
+        /* 未登录或内核忙时静默 */
+      }
+    })()
+  }, [dbg, dbgTick])
 
   /* 开发选项：参考线是全局开关，只同步 html 属性；离开播放页不清除，
      这样首页/我的等页面也能继续显示布局参考线。首屏由 main.tsx 初始化。 */
@@ -284,10 +309,13 @@ export function PlayPage({
     else delete el.dataset.hgGuides
   }, [guides])
 
-  const [showEps, setShowEps] = useState<boolean>(drawerOpen)
+  /* 右侧抽屉一律默认关闭，不再读取旧的 hg.play.drawer 偏好 */
+  const [showEps, setShowEps] = useState(false)
   const [showQuality, setShowQuality] = useState(false)
   const [showRate, setShowRate] = useState(false)
   const [controlsOn, setControlsOn] = useState(true)
+  // 由 <video> 的 volumechange 同步；默认静音起播时 HUD 显示「开启声音」入口
+  const [muted, setMuted] = useState(false)
 
   /* 任一浮层/输入态打开：滚轮切集、控件自动隐藏等全局手势都要让位。
      与 pokeControls 里的「钉住控件」口径保持一致。 */
@@ -308,6 +336,12 @@ export function PlayPage({
   const durationRef = useRef(0)
   const lastSaveRef = useRef(0)
   const lastSyncRef = useRef(0)
+  /* 续期预热：当前集播到 30% / 65% 时各补一次探测，防止长剧的下一集路由被内核 LRU 淘汰 */
+  const warmRenewRef = useRef({ epId: '', stage: 0 })
+  /* 调试：本集准备起点 → 首次 onPlay 的耗时，以及帧率/内核轮询的采样状态 */
+  const prepStartRef = useRef(0)
+  const startupRef = useRef(0)
+  const dbgSampleRef = useRef({ frames: 0, at: 0, coreAt: 0, fps: 0 })
   const ep = eps[idx]
 
   currentRef.current = current
@@ -496,6 +530,20 @@ export function PlayPage({
     }
   }, [])
 
+  /* 准备遮罩：已有画面（切集/换清晰度）时延迟 200ms 再盖遮罩，首次进入立刻提示 */
+  useEffect(() => {
+    if (phase !== 'preparing') {
+      setPrepMaskOn(false)
+      return
+    }
+    if (!src) {
+      setPrepMaskOn(true)
+      return
+    }
+    const t = window.setTimeout(() => setPrepMaskOn(true), 200)
+    return () => window.clearTimeout(t)
+  }, [phase, src])
+
   /* ---------- 准备 + 轮询 ---------- */
   useEffect(() => {
     if (!ep) return
@@ -515,12 +563,20 @@ export function PlayPage({
     setErrMsg('')
     setPhase('preparing')
     setPrep(0)
+    prepStartRef.current = Date.now()
+    startupRef.current = 0
 
     let alive = true
     let timer: number | undefined
     let tries = 0
     let netFails = 0
     const started = Date.now()
+
+    /* 预热相邻两集（上一集 + 下一集），失败不影响当前集。
+       必须放在下面流式分支的提前 return 之前，否则默认路径永远不会预热。 */
+    for (const neighbor of [eps[idx - 1], eps[idx + 1]]) {
+      if (neighbor) void warmVStream(neighbor.id, quality)
+    }
 
     // 默认走本地流式解密代理（边下边播 + Range，无需等整集重封装）。
     // 仅当本集流式失败被标记（legacyEp === epId）时，才落到下面的旧链路。
@@ -594,9 +650,6 @@ export function PlayPage({
       }
     }
 
-    /* 预热下一集流式路由；失败不影响当前集，真正起播时会重新解析 */
-    const next = eps[idx + 1]
-    if (next) void warmVStream(next.id, quality)
     timer = window.setTimeout(tick, 400)
 
     return () => {
@@ -626,6 +679,15 @@ export function PlayPage({
       }
     }, hudHide * 1000)
   }, [showEps, showQuality, showRate, showDmSet, showPlaySet, dmFocus, showDmEmoji, hudHide])
+
+  /* 静音起播时点一下开启声音；ArtPlayer 的 muted setter 会触发 volumechange，
+     HUD 的静音按钮随之自动收起。 */
+  const unmute = () => {
+    const a = artRef.current
+    if (!a) return
+    a.muted = false
+    pokeControls()
+  }
 
   useEffect(() => {
     pokeControls()
@@ -675,11 +737,13 @@ export function PlayPage({
   /* ---------- HUD 互动按钮：收藏 / 点赞 / 评论 / 选集 ---------- */
   const openHudTab = useCallback(
     (t: SideTab) => {
+      // 画面铺满是纯观看态：不提供抽屉，任何残留入口都不再响应
+      if (frameFill) return
       setShowEps(true)
       setSideTab(t)
       pokeControls()
     },
-    [pokeControls],
+    [pokeControls, frameFill],
   )
 
   const toggleFav = useCallback(async () => {
@@ -854,7 +918,7 @@ export function PlayPage({
   }, [showDmEmoji])
 
   /* 返回：与全局标题栏的返回按钮共用 router.goBack（后退 + 兜底 replace 到详情），
-     避免历史循环；竖屏/小窗隐藏标题栏时，播放页自己的 .iconBtn 仍走这里。 */
+     避免历史循环；小窗沉浸/画面铺满隐藏标题栏时，播放页自己的 .iconBtn 仍走这里。 */
   const exitPlayer = useCallback(() => {
     goBack(`/series/${seriesId}`)
   }, [seriesId])
@@ -899,7 +963,6 @@ export function PlayPage({
         if (showQuality) return setShowQuality(false)
         if (showRate) return setShowRate(false)
         if (showEps) return setShowEps(false)
-        if (clean) return setClean(false)
         return
       }
       const t = e.target as HTMLElement | null
@@ -926,7 +989,7 @@ export function PlayPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, clean, stepEp, floating, overlayOpen])
+  }, [togglePlay, seekTo, pokeControls, showEps, showQuality, showRate, showDmSet, showPlaySet, stepEp, floating, overlayOpen])
 
   /* 选集面板展开时把当前集滚到可见区（网格在 PlaySidePanel 内） */
   useEffect(() => {
@@ -948,6 +1011,17 @@ export function PlayPage({
         /* buffered 区间在 seek 瞬间可能失效，忽略 */
       }
     }
+    /* 按进度给下一集路由续期：只发一次首字节探测，内核 get() 会刷新 lastUse */
+    if (ep && d > 0) {
+      if (warmRenewRef.current.epId !== ep.id) warmRenewRef.current = { epId: ep.id, stage: 0 }
+      const ratio = t / d
+      const stage = ratio >= 0.65 ? 2 : ratio >= 0.3 ? 1 : 0
+      if (stage > warmRenewRef.current.stage) {
+        warmRenewRef.current.stage = stage
+        const neighbor = eps[idx + 1]
+        if (neighbor) void warmVStream(neighbor.id, quality, true)
+      }
+    }
     const now = Date.now()
     if (now - lastSaveRef.current > SAVE_INTERVAL) {
       lastSaveRef.current = now
@@ -962,30 +1036,25 @@ export function PlayPage({
     }
   }
 
-  // 竖屏模式：默认手动。auto=自动时竖屏集自动收窗；否则只能用顶部按钮手动进入。
-  const uiPortrait = usePortrait()
+  // 沉浸窄窗（compact 小窗）：播放页据此挂窄布局样式。
+  const uiImmersive = useImmersive()
   const uiCompact = useCompact()
-  // 纯竖屏沉浸（非迷你小窗）：进度条下方只保留播放/上下集/清屏/设置。
-  // 注意 usePortrait 实为 useImmersive（竖屏与小窗都算），需排除 compact。
-  const portraitOnly = uiPortrait && !uiCompact
-  const [autoPortrait, setAutoPortrait] = useState(loadAutoPortrait)
-  const [manualPortrait, setManualPortrait] = useState<boolean | null>(null)
-  const [portraitVideo, setPortraitVideo] = useState(false)
+  // 置顶 / 摸鱼入口只在播放页右上 HUD 提供，标题栏与设置里都不再有这两项。
+  const mainTop = useMainAlwaysOnTop()
+  const moyu = useMoyu()
   // 小窗模式：任意视频均可手动进入，窗口置顶缩小；切集/连播保持小窗。
   const [compact, setCompact] = useState(false)
-  // 手动覆盖优先于自动偏好；横屏视频恒为 false（按钮禁用、不收窗）。
-  const wantPortrait = portraitVideo && (manualPortrait ?? autoPortrait)
   const videoRatio = vidSize.w > 0 && vidSize.h > 0 ? vidSize.w / vidSize.h : null
 
-  // 统一窗口模式：系统 compact 优先级最高，其次竖屏收窄，否则常规大窗。
+  // 统一窗口模式：compact 优先，否则常规大窗；画面铺满只按视频比例收窗、不改 UI 模式。
   // 应用内 floating 小窗不改系统窗口尺寸（主窗留给底层页面），强制系统窗口常规态。
   useEffect(() => {
     if (floating) {
-      void applyWindowMode({ portrait: false, compact: false, ratio: videoRatio })
+      void applyWindowMode({ compact: false, fit: false, ratio: videoRatio })
       return
     }
-    void applyWindowMode({ portrait: wantPortrait, compact, ratio: videoRatio })
-  }, [wantPortrait, compact, videoRatio, floating])
+    void applyWindowMode({ compact, fit: frameFill && ratioKnown, ratio: videoRatio })
+  }, [compact, videoRatio, floating, frameFill, ratioKnown])
 
   // 上报低频播放身份，供 AppShell 常驻 mini 层 / 恢复路由使用。
   useEffect(() => {
@@ -1012,14 +1081,10 @@ export function PlayPage({
     onEndFloating?.()
   }, [onEndFloating])
 
-  // 手动竖屏是用户显式意图，跨切集保持，不在 ep 变化时清回 null：
-  // 默认 autoPortrait=false，一旦清除就等于退出竖屏模式。
-  // 横屏集无需特意兜底——handleMeta 会按真实分辨率把 portraitVideo 置 false，
-  // wantPortrait 自然为 false 并恢复常规窗；切回竖屏集时再自动收窄。
-
   // 离开播放页（播放页不进 KeepAlive，切走即卸载）：恢复常规窗口并取消置顶。
   useEffect(() => () => {
-    void applyWindowMode({ portrait: false, compact: false })
+    void applyWindowMode({ compact: false, fit: false })
+    setFrameFill(false)
   }, [])
 
   const exitCompact = useCallback(() => setCompact(false), [])
@@ -1034,41 +1099,14 @@ export function PlayPage({
         setShowRate(false)
         setShowDmSet(false)
         setShowPlaySet(false)
-        setClean(false)
       }
       return next
     })
     pokeControls()
   }, [pokeControls])
 
-  const togglePortrait = useCallback(() => {
-    if (!portraitVideo) return
-    setManualPortrait(!wantPortrait)
-  }, [portraitVideo, wantPortrait])
-
-  const choosePortraitMode = useCallback((auto: boolean) => {
-    setAutoPortrait(auto)
-    saveAutoPortrait(auto)
-    if (auto) {
-      setManualPortrait(null) // 切到自动：立即按视频方向跟随
-    } else {
-      // 切到手动：把当前是否竖屏固化为手动值，避免窗口突然跳变。
-      setManualPortrait(wantPortrait)
-    }
-  }, [wantPortrait])
-
-  // 进入竖屏后收起被精简掉的菜单/输入态，避免切回常规窗口时浮层残留。
-  useEffect(() => {
-    if (!portraitOnly) return
-    setShowDmSet(false)
-    setShowQuality(false)
-    setShowRate(false)
-    setShowDmEmoji(false)
-    setDmFocus(false)
-  }, [portraitOnly])
-
   /* 顶部空白/标题区拖拽移动窗口。
-     竖屏/小窗沉浸态下 AppShell 的 TopBar 已隐藏，这条 topRow 就是唯一可拖区域，
+     小窗沉浸态 / 画面铺满下 AppShell 的 TopBar 已隐藏，这条 topRow 就是唯一可拖区域，
      因此沿用与 TopBar 相同的自绘拖拽（drag_begin / drag_move / drag_end）；
      不能用 Tauri 的 startDragging()：异步 IPC 调 performWindowDragWithEvent
      在 macOS WKWebView 上会被 AppKit 拒绝（见 src-tauri/src/main.rs 头部注释）。 */
@@ -1107,8 +1145,7 @@ export function PlayPage({
     const v = a.video as HTMLVideoElement | undefined
     if (v?.videoWidth && v?.videoHeight) {
       setVidSize({ w: v.videoWidth, h: v.videoHeight })
-      // 只记录视频方向；是否收窗由「自动/手动 + 手动覆盖」派生，不在此直接切窗。
-      setPortraitVideo(v.videoHeight > v.videoWidth)
+      setRatioKnown(true)
     }
     const start = seekAtRef.current
     if (start > 3 && d > 0 && start < d - 2) {
@@ -1143,6 +1180,10 @@ export function PlayPage({
     saveHudHide(s)
     pokeControls()
   }
+  const patchPanelTransparency = (v: number) => {
+    setPanelTransparency(v)
+    savePanelTransparency(v)
+  }
   const patchBoostOn = (on: boolean) => {
     setBoostOn(on)
     saveBoostOn(on)
@@ -1160,10 +1201,6 @@ export function PlayPage({
     setGuides(on)
     saveGuides(on)
   }
-  const patchDrawerOpen = (on: boolean) => {
-    setDrawerOpen(on)
-    saveDrawerOpen(on)
-  }
   const patchDefRate = (r: number) => {
     setDefRate(r)
     saveDefRate(r)
@@ -1176,11 +1213,11 @@ export function PlayPage({
   const resetPlaySet = () => {
     setAutoNext(true); saveAutoNext(true)
     setHudHide(3); saveHudHide(3)
+    setPanelTransparency(40); savePanelTransparency(40)
     setBoostOn(true); saveBoostOn(true)
     setBoostMul(3); saveBoostMul(3)
     setDefRate(1.25); saveDefRate(1.25)
     setDefQuality('720p'); saveDefQuality('720p')
-    setDrawerOpen(true); saveDrawerOpen(true)
     setRate(1.25)
     setQuality('720p')
     pokeControls()
@@ -1307,23 +1344,154 @@ export function PlayPage({
       longFired.current = false
       return
     }
-    if (clean) {
-      setClean(false)
-      pokeControls()
-      return
-    }
     togglePlay()
-  }, [clean, pokeControls, togglePlay])
+  }, [togglePlay])
+
+  /** 弹幕设置完整控件：弹幕设置面板与「播放设置」各渲染一份，共用同一份 dmSet 状态。
+     竖屏铺满时弹幕按钮被隐藏，仍可在播放设置里调整弹幕配置。 */
+  const renderDmSettings = () => (
+    <>
+      <div className={css.dmSwitchRow}>
+        <span>显示弹幕</span>
+        <button
+          className={`${css.dmSw} ${dmSet.on ? css.dmSwOn : ''}`}
+          onClick={toggleDm}
+          aria-pressed={dmSet.on}
+          aria-label="显示弹幕"
+        >
+          <i />
+        </button>
+      </div>
+      <div className={css.dmSwitchRow}>
+        <span>合并重复</span>
+        <button
+          className={`${css.dmSw} ${dmSet.merge ? css.dmSwOn : ''}`}
+          onClick={() => patchDmSet({ merge: !dmSet.merge })}
+          aria-pressed={dmSet.merge}
+          aria-label="合并重复弹幕"
+        >
+          <i />
+        </button>
+      </div>
+      <label className={css.dmSlider}>
+        <span>
+          不透明度<em>{dmSet.opacity}%</em>
+        </span>
+        <input
+          type="range"
+          min={20}
+          max={100}
+          step={5}
+          value={dmSet.opacity}
+          style={{
+            '--p': `${Math.round(((dmSet.opacity - 20) / 80) * 100)}%`,
+          } as CSSProperties}
+          onChange={(e) => patchDmSet({ opacity: Number(e.target.value) })}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <label className={css.dmSlider}>
+        <span>
+          字号<em>{dmSet.size}</em>
+        </span>
+        <input
+          type="range"
+          min={20}
+          max={50}
+          step={1}
+          value={dmSet.size}
+          style={{
+            '--p': `${Math.round(((dmSet.size - 20) / 30) * 100)}%`,
+          } as CSSProperties}
+          onChange={(e) => patchDmSet({ size: Number(e.target.value) })}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <label className={css.dmSlider}>
+        <span>
+          速度<em>{dmSet.speed.toFixed(1)}×</em>
+        </span>
+        <input
+          type="range"
+          min={0.5}
+          max={2}
+          step={0.1}
+          value={dmSet.speed}
+          style={{
+            '--p': `${Math.round(((dmSet.speed - 0.5) / 1.5) * 100)}%`,
+          } as CSSProperties}
+          onChange={(e) => patchDmSet({ speed: Number(e.target.value) })}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <label className={css.dmSlider}>
+        <span>
+          显示区域<em>{dmAreaLabel(dmSet.area)}</em>
+        </span>
+        <input
+          type="range"
+          min={0.25}
+          max={1}
+          step={0.25}
+          value={dmSet.area}
+          style={{
+            '--p': `${Math.round(((dmSet.area - 0.25) / 0.75) * 100)}%`,
+          } as CSSProperties}
+          onChange={(e) => patchDmSet({ area: Number(e.target.value) })}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <label className={css.dmSlider}>
+        <span>
+          行数上限
+          <em>{dmSet.lanes >= 12 ? '不限' : `${dmSet.lanes} 行`}</em>
+        </span>
+        <input
+          type="range"
+          min={3}
+          max={12}
+          step={1}
+          value={dmSet.lanes}
+          style={{
+            '--p': `${Math.round(((dmSet.lanes - 3) / 9) * 100)}%`,
+          } as CSSProperties}
+          onChange={(e) => patchDmSet({ lanes: Number(e.target.value) })}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <label className={css.dmBlockRow}>
+        <span>屏蔽词</span>
+        <input
+          className={css.dmBlock}
+          value={dmSet.block}
+          placeholder="广告, 剧透"
+          onChange={(e) => patchDmSet({ block: e.target.value })}
+          onKeyDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      </label>
+
+      <div className={css.dmMenuHint}>
+        这一集 {dm.length} 条{dmView.length !== dm.length ? ` · 过滤后 ${dmView.length} 条` : ''}
+      </div>
+    </>
+  )
 
   return (
     <div
-      className={`${css.root} ${controlsOn && !clean ? '' : css.hideCursor} ${clean ? css.clean : ''} ${uiPortrait || floating ? css.rootPortrait : ''} ${uiCompact || floating ? css.rootCompact : ''} ${floating ? css.rootInAppMini : ''} ${desktopRuntime ? css.rootDesktop : ''}`}
-      onMouseMove={clean ? undefined : pokeControls}
+      className={`${css.root} ${controlsOn ? '' : css.hideCursor} ${frameFill ? css.frameFill : ''} ${uiImmersive || floating ? css.rootPortrait : ''} ${uiCompact || floating ? css.rootCompact : ''} ${floating ? css.rootInAppMini : ''} ${desktopRuntime ? css.rootDesktop : ''}`}
+      style={{ '--panelAlpha': (1 - panelTransparency / 100).toFixed(2) } as CSSProperties}
+      onMouseMove={pokeControls}
       onMouseLeave={() => playing && setControlsOn(false)}
     >
       {/* 左：播放卡片（画面 + HUD） */}
       <div className={css.playerCard} onWheel={onWheel}>
-      {/* 画面层：竖屏内容按高度居中，两侧黑边 */}
+      {/* 画面层：视频按 contain 居中，两侧/上下黑边 */}
       <div
         className={css.stage}
         onClick={(e) => {
@@ -1343,6 +1511,7 @@ export function PlayPage({
           <ArtStage
             url={src}
             rate={rate}
+            onMutedChange={setMuted}
             onReady={(a) => {
               artRef.current = a
             }}
@@ -1351,6 +1520,10 @@ export function PlayPage({
             onPlay={() => {
               setPlaying(true)
               setBuffering(false)
+              /* 调试用：本集准备完成 → 首次真正起播的耗时 */
+              if (prepStartRef.current && !startupRef.current) {
+                startupRef.current = Date.now() - prepStartRef.current
+              }
             }}
             onPause={() => setPlaying(false)}
             onLoadingChange={setBuffering}
@@ -1368,7 +1541,7 @@ export function PlayPage({
         )}
 
         {/* 弹幕层：在画面内核之上、HUD 之下，不拦鼠标 */}
-        {dmSet.on && phase === 'ready' && dmView.length > 0 && (!clean || dmSet.cleanHide) && (
+        {dmSet.on && phase === 'ready' && dmView.length > 0 && (
           <DanmakuLayer
             items={dmView}
             getTime={getVideoTime}
@@ -1397,21 +1570,53 @@ export function PlayPage({
             segs = 0
           }
           const pct = duration > 0 ? Math.min(100, (end / duration) * 100) : 0
+          const level = loadDebugLevel()
+          const medium = level !== 'simple'
+          const full = level === 'full'
           const rows: Array<[string, string]> = [
-            ['剧集', `${idx + 1}/${eps.length} · ${ep?.id ?? '—'}`],
             ['状态', `${phase} · prep ${Math.round(prep * 100)}%`],
             ['清晰度', `${quality} · ${rate}× · ${playing ? '播放中' : '暂停'}`],
             ['时间', `${fmtClock(current)} / ${fmtClock(duration)}`],
             ['缓冲', `${pct.toFixed(1)}% · ${segs} 段`],
-            ['分辨率', vidSize.w ? `${vidSize.w}×${vidSize.h}` : '—'],
             ['就绪', `${rs} · ${ns}`],
-            ['掉帧', q ? `${q.droppedVideoFrames} / ${q.totalVideoFrames}` : '—'],
-            ['准备', loadMs ? `${loadMs} ms` : '—'],
             ['源', src ? `${src.slice(-52)}` : '—'],
           ]
+          if (medium) {
+            rows.push(
+              ['剧集', `${idx + 1}/${eps.length} · ${ep?.id ?? '—'}`],
+              ['分辨率', vidSize.w ? `${vidSize.w}×${vidSize.h}` : '—'],
+              ['帧率', `${dbgSampleRef.current.fps.toFixed(1)} fps · 掉帧 ${q ? `${q.droppedVideoFrames}/${q.totalVideoFrames}` : '—'}`],
+              ['起播', `${startupRef.current ? `${startupRef.current} ms` : '—'} · 拼址 ${loadMs} ms`],
+              ['链路', legacyEp === ep?.id ? '/stream 兼容链路' : '/vstream 流式'],
+              ['遮罩', `${prepMaskOn ? '显示' : '隐藏'} · 缓冲 ${buffering ? 1 : 0} · 拖动 ${seeking !== null ? 1 : 0}`],
+            )
+          }
+          if (full) {
+            const wd = warmDebug()
+            const prevEp = eps[idx - 1]
+            const nextEp = eps[idx + 1]
+            const prevKey = prevEp ? `${prevEp.id}|${quality}` : ''
+            const nextKey = nextEp ? `${nextEp.id}|${quality}` : ''
+            const wLast = wd.last
+            const ahead = Math.max(0, end - (v?.currentTime ?? current))
+            let bStart = 0
+            try {
+              bStart = segs ? v!.buffered.start(0) : 0
+            } catch {
+              /* buffered 区间在 seek 瞬间可能失效 */
+            }
+            rows.push(
+              ['预热', `${wd.size} 条 · 上${prevKey && wd.keys.includes(prevKey) ? '✓' : '×'} 下${nextKey && wd.keys.includes(nextKey) ? '✓' : '×'} · 最近 ${wLast ? `${wLast.ok ? '成功' : '失败'} ${wLast.ms}ms/${Math.round((Date.now() - wLast.at) / 1000)}s前` : '—'}`],
+              ['前瞻', `${ahead.toFixed(1)}s · 区间 ${bStart.toFixed(1)}~${end.toFixed(1)}s`],
+              ['video', `${v?.paused ? '暂停' : '播放'} · seek ${v?.seeking ? 1 : 0} · 音量 ${v ? v.volume.toFixed(1) : '—'}${v?.muted ? ' 静音' : ''} · src${v?.currentSrc === src ? '一致' : '不一致'}`],
+              ['窗口', `沉浸 ${uiImmersive ? 1 : 0} · 小窗 ${compact ? 1 : 0} · 铺满 ${frameFill ? 1 : 0} · 弹幕 ${dmSet.on ? dm.length : 0} 条`],
+              ['内核', dbgFx.core],
+              ['同步', dbgFx.sync],
+            )
+          }
           return (
             <div className={css.dbg} data-tick={dbgTick}>
-              <div className={css.dbgHead}>调试</div>
+              <div className={css.dbgHead}>调试 · {level === 'simple' ? '简单' : level === 'medium' ? '中等' : '详细'}</div>
               {rows.map(([k, val]) => (
                 <div className={css.dbgRow} key={k}>
                   <span>{k}</span>
@@ -1434,7 +1639,7 @@ export function PlayPage({
         )}
 
         {/* 准备中 */}
-        {phase === 'preparing' && (
+        {phase === 'preparing' && prepMaskOn && (
           <div className={css.center}>
             <div className={css.spinner} />
             <div className={css.centerTitle}>正在准备{epLabel ? ` ${epLabel}` : ''}</div>
@@ -1493,7 +1698,7 @@ export function PlayPage({
       </div>
 
       {/* 顶部栏 */}
-      <div className={`${css.top} ${controlsOn && !clean ? '' : css.fadeOut}`}>
+      <div className={`${css.top} ${controlsOn ? '' : css.fadeOut}`}>
         <div className={css.topScrim} />
         <div
           className={css.topRow}
@@ -1516,22 +1721,55 @@ export function PlayPage({
             <div className={css.epName}>{epLabel}{epSuffix}</div>
           </div>
 
-          {/* 右上操作：竖屏模式 + 小窗模式 */}
+          {/* 右上 HUD：静音时的开启声音入口 / 置顶 / 摸鱼（仅桌面端），小窗模式居最右 */}
           <div className={css.topActions} onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className={`${css.topIcon} ${uiPortrait ? css.topIconOn : ''}`}
-              onClick={togglePortrait}
-              disabled={!portraitVideo}
-              aria-pressed={uiPortrait}
-              aria-label="竖屏模式"
-              title={portraitVideo ? (uiPortrait ? '退出竖屏模式' : '竖屏模式') : '仅竖屏视频可用'}
-            >
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="7" y="3" width="10" height="18" rx="2.4" />
-                <path d="M10.5 18.2h3" />
-              </svg>
-            </button>
+            {muted && (
+              <button
+                type="button"
+                className={css.muteBtn}
+                onClick={unmute}
+                aria-label="开启声音"
+                title="当前静音起播，点击取消静音"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                  <path d="M22 9l-6 6" />
+                  <path d="M16 9l6 6" />
+                </svg>
+                <span>开启声音</span>
+              </button>
+            )}
+            {desktopRuntime && (
+              <button
+                type="button"
+                className={`${css.topIcon} ${mainTop ? css.topIconOn : ''}`}
+                aria-pressed={mainTop}
+                aria-label={mainTop ? '取消窗口置顶' : '窗口置顶'}
+                title={mainTop ? '取消窗口置顶' : '窗口置顶'}
+                onClick={() => setMainAlwaysOnTop(!mainTop)}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 17v5" />
+                  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                </svg>
+              </button>
+            )}
+            {desktopRuntime && (
+              <button
+                type="button"
+                className={`${css.topIcon} ${moyu ? css.topIconOn : ''}`}
+                aria-pressed={moyu}
+                aria-label={moyu ? '退出摸鱼模式' : '摸鱼模式'}
+                title={moyu ? '退出摸鱼模式' : '摸鱼模式'}
+                onClick={() => toggleMoyu()}
+              >
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2.9 12S6.5 6.7 12 6.7 21.1 12 21.1 12 17.5 17.3 12 17.3 2.9 12 2.9 12Z" />
+                  <circle cx="12" cy="12" r="2.6" />
+                  {moyu ? <path d="M4.4 4.4 19.6 19.6" /> : null}
+                </svg>
+              </button>
+            )}
             <button
               type="button"
               className={`${css.topIcon} ${uiCompact ? css.topIconOn : ''}`}
@@ -1575,7 +1813,7 @@ export function PlayPage({
       </div>
 
       {/* 底部信息 + 控件 */}
-      <div className={`${css.bottom} ${controlsOn && !clean ? '' : css.fadeOut}`}>
+      <div className={`${css.bottom} ${controlsOn ? '' : css.fadeOut}`}>
         <div className={css.bottomScrim} />
         <div className={css.info}>
           {/* 左下 HUD：热度 / 剧名 / 标签 / 热评（结构对齐旧客户端，位置后续再调） */}
@@ -1585,15 +1823,18 @@ export function PlayPage({
                 type="button"
                 className={css.hudHeat}
                 onClick={() => openHudTab('eps')}
-                aria-label="查看选集"
+                disabled={frameFill}
+                aria-label={frameFill ? '热播榜热度' : '查看选集'}
               >
                 <svg className={css.hudHeatIc} viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M7 4h10v2h3v3a4 4 0 0 1-4 4h-.4A5 5 0 0 1 13 15.9V18h3v2H8v-2h3v-2.1A5 5 0 0 1 8.4 13H8a4 4 0 0 1-4-4V6h3V4Zm0 4H6v1a2 2 0 0 0 1 1.7V8Zm10 0v2.7A2 2 0 0 0 18 9V8h-1Z" fill="currentColor" />
                 </svg>
                 <span>热播榜 · {fmtHud(detail.heat)}热度</span>
-                <svg className={css.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                {!frameFill && (
+                  <svg className={css.hudHeatArrow} viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
               </button>
             )}
 
@@ -1603,7 +1844,8 @@ export function PlayPage({
                 type="button"
                 className={css.hudTitle}
                 onClick={() => openHudTab('intro')}
-                aria-label="查看简介"
+                disabled={frameFill}
+                aria-label={frameFill ? '剧名' : '查看简介'}
               >
                 {title}
               </button>
@@ -1626,7 +1868,8 @@ export function PlayPage({
                   type="button"
                   className={css.hudHot}
                   onClick={() => openHudTab('comments')}
-                  aria-label="查看评论"
+                  disabled={frameFill}
+                  aria-label={frameFill ? '热评' : '查看评论'}
                 >
                   <span className={css.hudHotFlame} aria-hidden="true">
                     <svg viewBox="0 0 24 24">
@@ -1653,7 +1896,6 @@ export function PlayPage({
           <div
             className={`${css.hudSide} ${
               controlsOn &&
-              !clean &&
               !showQuality &&
               !showRate &&
               !showDmSet &&
@@ -1677,21 +1919,23 @@ export function PlayPage({
               <em>{fmtHud(detail?.follow_count)}</em>
             </button>
 
-            <button
-              type="button"
-              className={`${css.hudBtn} ${showEps && sideTab === 'comments' ? css.hudOn : ''}`}
-              onClick={() => openHudTab('comments')}
-              aria-label="评论"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fillRule="evenodd"
-                  clipRule="evenodd"
-                  d="M12 4.4a7.9 7.9 0 0 1 0 15.8 8.3 8.3 0 0 1-2.6-.4l-3.6.9a.7.7 0 0 1-.9-.9l.9-3.4A7.9 7.9 0 0 1 12 4.4zm-3.65 7.35a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z"
-                />
-              </svg>
-              <em>{fmtHud(hudCmt)}</em>
-            </button>
+            {!frameFill && (
+              <button
+                type="button"
+                className={`${css.hudBtn} ${showEps && sideTab === 'comments' ? css.hudOn : ''}`}
+                onClick={() => openHudTab('comments')}
+                aria-label="评论"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fillRule="evenodd"
+                    clipRule="evenodd"
+                    d="M12 4.4a7.9 7.9 0 0 1 0 15.8 8.3 8.3 0 0 1-2.6-.4l-3.6.9a.7.7 0 0 1-.9-.9l.9-3.4A7.9 7.9 0 0 1 12 4.4zm-3.65 7.35a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3zm3.65 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3z"
+                  />
+                </svg>
+                <em>{fmtHud(hudCmt)}</em>
+              </button>
+            )}
 
             <button
               type="button"
@@ -1706,25 +1950,27 @@ export function PlayPage({
               <em>{fmtHud((likeBase || 0) + (liked ? 1 : 0))}</em>
             </button>
 
-            <button
-              type="button"
-              className={`${css.hudBtn} ${showEps && sideTab === 'eps' ? css.hudOn : ''}`}
-              onClick={() => {
-                openHudTab('eps')
-                focusCurrentEp()
-              }}
-              aria-label="选集"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="3.8" y="5.2" width="2.8" height="2.8" rx="0.8" />
-                <rect x="9.2" y="5.85" width="11.2" height="1.5" rx="0.75" />
-                <rect x="3.8" y="10.6" width="2.8" height="2.8" rx="0.8" />
-                <rect x="9.2" y="11.25" width="11.2" height="1.5" rx="0.75" />
-                <rect x="3.8" y="16" width="2.8" height="2.8" rx="0.8" />
-                <rect x="9.2" y="16.65" width="11.2" height="1.5" rx="0.75" />
-              </svg>
-              <em>选集</em>
-            </button>
+            {!frameFill && (
+              <button
+                type="button"
+                className={`${css.hudBtn} ${showEps && sideTab === 'eps' ? css.hudOn : ''}`}
+                onClick={() => {
+                  openHudTab('eps')
+                  focusCurrentEp()
+                }}
+                aria-label="选集"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3.8" y="5.2" width="2.8" height="2.8" rx="0.8" />
+                  <rect x="9.2" y="5.85" width="11.2" height="1.5" rx="0.75" />
+                  <rect x="3.8" y="10.6" width="2.8" height="2.8" rx="0.8" />
+                  <rect x="9.2" y="11.25" width="11.2" height="1.5" rx="0.75" />
+                  <rect x="3.8" y="16" width="2.8" height="2.8" rx="0.8" />
+                  <rect x="9.2" y="16.65" width="11.2" height="1.5" rx="0.75" />
+                </svg>
+                <em>选集</em>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1774,12 +2020,13 @@ export function PlayPage({
                 </svg>
               </button>
 
-              <span className={`${css.timeCode} ${css.portraitHide}`}>
+              <span className={`${css.timeCode}`}>
                 {fmtClock(seekLabel)}<i>/</i>{fmtClock(duration)}
               </span>
 
-              {/* 发弹幕：输入框常驻在左侧，回车发送；笑脸打开字节表情面板 */}
-              <div className={`${css.dmField} ${css.portraitHide}`} ref={dmFieldRef} onPointerDown={(e) => e.stopPropagation()}>
+              {/* 发弹幕：输入框常驻在左侧，回车发送；笑脸打开字节表情面板；画面铺满为纯观看态，不提供输入 */}
+              {!frameFill && (
+              <div className={`${css.dmField}`} ref={dmFieldRef} onPointerDown={(e) => e.stopPropagation()}>
                 <svg className={css.dmFieldIcon} viewBox="0 0 24 24" width="15" height="15">
                   <path
                     d="M4 5.5h16v10H9.5L5.5 19v-3.5H4z"
@@ -1865,8 +2112,9 @@ export function PlayPage({
                   </div>
                 )}
               </div>
+              )}
 
-              <div className={`${css.menuWrap} ${css.portraitHide}`}>
+              <div className={`${css.menuWrap}`}>
                 <button
                   className={`${css.textBtn} ${showDmSet ? css.textBtnOn : ''}`}
                   onClick={() => {
@@ -1895,146 +2143,7 @@ export function PlayPage({
                       </button>
                     </div>
 
-                    <div className={css.dmSwitchRow}>
-                      <span>显示弹幕</span>
-                      <button
-                        className={`${css.dmSw} ${dmSet.on ? css.dmSwOn : ''}`}
-                        onClick={toggleDm}
-                        aria-pressed={dmSet.on}
-                        aria-label="显示弹幕"
-                      >
-                        <i />
-                      </button>
-                    </div>
-                    <div className={css.dmSwitchRow}>
-                      <span>合并重复</span>
-                      <button
-                        className={`${css.dmSw} ${dmSet.merge ? css.dmSwOn : ''}`}
-                        onClick={() => patchDmSet({ merge: !dmSet.merge })}
-                        aria-pressed={dmSet.merge}
-                        aria-label="合并重复弹幕"
-                      >
-                        <i />
-                      </button>
-                    </div>
-                    <div className={css.dmSwitchRow}>
-                      <span>清屏时显示弹幕</span>
-                      <button
-                        className={`${css.dmSw} ${dmSet.cleanHide ? css.dmSwOn : ''}`}
-                        onClick={() => patchDmSet({ cleanHide: !dmSet.cleanHide })}
-                        aria-pressed={dmSet.cleanHide}
-                        aria-label="清屏时显示弹幕"
-                      >
-                        <i />
-                      </button>
-                    </div>
-
-                    <label className={css.dmSlider}>
-                      <span>
-                        不透明度<em>{dmSet.opacity}%</em>
-                      </span>
-                      <input
-                        type="range"
-                        min={20}
-                        max={100}
-                        step={5}
-                        value={dmSet.opacity}
-                        style={{
-                          '--p': `${Math.round(((dmSet.opacity - 20) / 80) * 100)}%`,
-                        } as CSSProperties}
-                        onChange={(e) => patchDmSet({ opacity: Number(e.target.value) })}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <label className={css.dmSlider}>
-                      <span>
-                        字号<em>{dmSet.size}</em>
-                      </span>
-                      <input
-                        type="range"
-                        min={20}
-                        max={50}
-                        step={1}
-                        value={dmSet.size}
-                        style={{
-                          '--p': `${Math.round(((dmSet.size - 20) / 30) * 100)}%`,
-                        } as CSSProperties}
-                        onChange={(e) => patchDmSet({ size: Number(e.target.value) })}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <label className={css.dmSlider}>
-                      <span>
-                        速度<em>{dmSet.speed.toFixed(1)}×</em>
-                      </span>
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={2}
-                        step={0.1}
-                        value={dmSet.speed}
-                        style={{
-                          '--p': `${Math.round(((dmSet.speed - 0.5) / 1.5) * 100)}%`,
-                        } as CSSProperties}
-                        onChange={(e) => patchDmSet({ speed: Number(e.target.value) })}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <label className={css.dmSlider}>
-                      <span>
-                        显示区域<em>{dmAreaLabel(dmSet.area)}</em>
-                      </span>
-                      <input
-                        type="range"
-                        min={0.25}
-                        max={1}
-                        step={0.25}
-                        value={dmSet.area}
-                        style={{
-                          '--p': `${Math.round(((dmSet.area - 0.25) / 0.75) * 100)}%`,
-                        } as CSSProperties}
-                        onChange={(e) => patchDmSet({ area: Number(e.target.value) })}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <label className={css.dmSlider}>
-                      <span>
-                        行数上限
-                        <em>{dmSet.lanes >= 12 ? '不限' : `${dmSet.lanes} 行`}</em>
-                      </span>
-                      <input
-                        type="range"
-                        min={3}
-                        max={12}
-                        step={1}
-                        value={dmSet.lanes}
-                        style={{
-                          '--p': `${Math.round(((dmSet.lanes - 3) / 9) * 100)}%`,
-                        } as CSSProperties}
-                        onChange={(e) => patchDmSet({ lanes: Number(e.target.value) })}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <label className={css.dmBlockRow}>
-                      <span>屏蔽词</span>
-                      <input
-                        className={css.dmBlock}
-                        value={dmSet.block}
-                        placeholder="广告, 剧透"
-                        onChange={(e) => patchDmSet({ block: e.target.value })}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      />
-                    </label>
-
-                    <div className={css.dmMenuHint}>
-                      这一集 {dm.length} 条{dmView.length !== dm.length ? ` · 过滤后 ${dmView.length} 条` : ''}
-                    </div>
+                    {renderDmSettings()}
                   </div>
                 )}
               </div>
@@ -2042,7 +2151,7 @@ export function PlayPage({
             </div>
 
             <div className={css.btnRight}>
-              <div className={`${css.menuWrap} ${css.portraitHide}`}>
+              <div className={`${css.menuWrap}`}>
                 <button
                   className={`${css.textBtn} ${showRate ? css.textBtnOn : ''}`}
                   onClick={() => {
@@ -2063,14 +2172,13 @@ export function PlayPage({
                         onClick={() => changeRate(r)}
                       >
                         {r}×
-                        {r === rate && <span className={css.check}>✓</span>}
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className={`${css.menuWrap} ${css.portraitHide}`}>
+              <div className={`${css.menuWrap}`}>
                 <button
                   className={`${css.textBtn} ${showQuality ? css.textBtnOn : ''}`}
                   onClick={() => {
@@ -2079,6 +2187,7 @@ export function PlayPage({
                     setShowEps(false)
                     pokeControls()
                   }}
+                  title="切换后需重新准备本集"
                 >
                   {quality}
                 </button>
@@ -2091,26 +2200,25 @@ export function PlayPage({
                         onClick={() => changeQuality(q)}
                       >
                         {q}
-                        {q === quality && <span className={css.check}>✓</span>}
                       </button>
                     ))}
-                    <div className={css.qualityHint}>切换后需重新准备本集</div>
                   </div>
                 )}
               </div>
 
               <button
-                className={css.textBtn}
+                type="button"
+                className={`${css.textBtn} ${frameFill ? css.textBtnOn : ''}`}
                 onClick={() => {
-                  setClean(true)
-                  setShowDmSet(false)
-                  setShowQuality(false)
-                  setShowRate(false)
-                  setShowPlaySet(false)
+                  // 先收抽屉再进铺满，避免抽屉被带进纯观看态
+                  if (!frameFill) setShowEps(false)
+                  setFrameFill(!frameFill)
+                  pokeControls()
                 }}
-                title="清屏（只看画面，点画面或 Esc 恢复）"
+                aria-pressed={frameFill}
+                title={frameFill ? '退出画面铺满（恢复四周留白与圆角）' : '画面铺满（去掉四周留白与圆角）'}
               >
-                清屏
+                画面铺满
               </button>
 
               <div className={css.menuWrap}>
@@ -2135,6 +2243,8 @@ export function PlayPage({
                       <button className={css.dmReset} onClick={resetPlaySet}>重置</button>
                     </div>
 
+                    <div className={css.psGroup}>播放控制</div>
+
                     <div className={css.dmSwitchRow}>
                       <span>自动连播</span>
                       <button
@@ -2146,68 +2256,9 @@ export function PlayPage({
                         <i />
                       </button>
                     </div>
-
-                    <div className={`${css.dmSlider} ${css.psChipsRow}`}>
-                      <span>竖屏模式</span>
-                      <div className={css.psChips}>
-                        <button
-                          type="button"
-                          className={`${css.psChip} ${!autoPortrait ? css.psChipOn : ''}`}
-                          onClick={() => choosePortraitMode(false)}
-                        >
-                          手动
-                        </button>
-                        <button
-                          type="button"
-                          className={`${css.psChip} ${autoPortrait ? css.psChipOn : ''}`}
-                          onClick={() => choosePortraitMode(true)}
-                        >
-                          自动
-                        </button>
-                      </div>
+                    <div className={`${css.dmMenuHint} ${css.psHint}`}>
+                      播完本集自动接下一集；最后一集播完停住，不会自动跳下一部。
                     </div>
-                    <div className={css.dmMenuHint}>
-                      手动时点右上角手机按钮切换；自动模式下竖屏视频自动收窄窗口。横屏视频不可用。
-                    </div>
-
-                    <div className={css.dmSwitchRow}>
-                      <span>离开页面时小窗续播</span>
-                      <button
-                        type="button"
-                        className={`${css.dmSw} ${bgSession.enabled ? css.dmSwOn : ''}`}
-                        onClick={() => setBgPlayEnabled(!bgSession.enabled)}
-                        aria-pressed={bgSession.enabled}
-                        aria-label="离开页面时小窗续播"
-                      >
-                        <i />
-                      </button>
-                    </div>
-                    {bgSession.enabled && (
-                      <>
-                        <div className={`${css.dmSlider} ${css.psChipsRow}`}>
-                          <span>离开方式</span>
-                          <div className={css.psChips}>
-                            <button
-                              type="button"
-                              className={`${css.psChip} ${bgSession.mode === 'watch' ? css.psChipOn : ''}`}
-                              onClick={() => setLeaveMode('watch')}
-                            >
-                              边逛边看
-                            </button>
-                            <button
-                              type="button"
-                              className={`${css.psChip} ${bgSession.mode === 'resume' ? css.psChipOn : ''}`}
-                              onClick={() => setLeaveMode('resume')}
-                            >
-                              暂存进度
-                            </button>
-                          </div>
-                        </div>
-                        <div className={css.dmMenuHint}>
-                          边逛边看：返回或切到其他页面时保留可拖动的播放小窗；暂存进度：保存当前位置并生成一张恢复卡片，点击回到本集续播。小窗上的 × 才会结束播放。
-                        </div>
-                      </>
-                    )}
 
                     <label className={css.dmSlider}>
                       <span>倍速<em>{rate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
@@ -2244,6 +2295,17 @@ export function PlayPage({
                       />
                     </label>
 
+                    <label className={css.dmSlider}>
+                      <span>面板透明度<em>{panelTransparency}%</em></span>
+                      <input
+                        type="range" min={0} max={100} step={5} value={panelTransparency}
+                        style={{ '--p': `${panelTransparency}%` } as CSSProperties}
+                        onChange={(e) => patchPanelTransparency(Number(e.target.value))}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      />
+                    </label>
+                    <div className={css.dmMenuHint}>作用于播放设置 / 弹幕设置 / 倍速 / 清晰度等浮层面板</div>
+
                     <div className={css.dmSwitchRow}>
                       <span>长按画面倍速</span>
                       <button
@@ -2267,19 +2329,10 @@ export function PlayPage({
                       </label>
                     )}
 
-                    <div className={css.psGroup}>默认（下次打开剧集生效）</div>
+                    <div className={css.psGroup}>弹幕设置</div>
+                    {renderDmSettings()}
 
-                    <div className={css.dmSwitchRow}>
-                      <span>默认打开抽屉</span>
-                      <button
-                        className={`${css.dmSw} ${drawerOpen ? css.dmSwOn : ''}`}
-                        onClick={() => patchDrawerOpen(!drawerOpen)}
-                        aria-pressed={drawerOpen}
-                        aria-label="进入播放页默认打开右侧抽屉"
-                      >
-                        <i />
-                      </button>
-                    </div>
+                    <div className={css.psGroup}>默认（下次打开剧集生效）</div>
 
                     <label className={css.dmSlider}>
                       <span>默认倍速<em>{defRate.toFixed(2).replace(/\.?0+$/, '')}×</em></span>
@@ -2305,6 +2358,8 @@ export function PlayPage({
                         ))}
                       </div>
                     </div>
+
+                    <div className={css.dmMenuHint}>倍速与清晰度切换立即生效；默认项仅对新打开的剧集生效。</div>
 
                     <div className={css.psGroup}>开发</div>
 
@@ -2332,7 +2387,6 @@ export function PlayPage({
                       </button>
                     </div>
 
-                    <div className={css.dmMenuHint}>倍速与清晰度切换立即生效；默认项仅对新打开的剧集生效。</div>
                   </div>
                 )}
               </div>
@@ -2345,7 +2399,7 @@ export function PlayPage({
       {/* /播放卡片 */}
 
       {/* 右：抽屉式面板（默认打开，可关闭；关闭后播放卡自动铺满） */}
-      <div className={`${css.sideDrawer} ${showEps && !clean ? css.sideDrawerOpen : ''}`}>
+      <div className={`${css.sideDrawer} ${showEps ? css.sideDrawerOpen : ''}`}>
        <div className={css.sidePad}>
         <PlaySidePanel
           title={title}

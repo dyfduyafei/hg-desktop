@@ -1,122 +1,128 @@
-/* ===== 排行榜 ===== */
-.head {
+/* ===== 排行榜：分类/榜单横排 + 图文行 ===== */
+
+/* —— 内容面板 —— */
+.panel {
+  --rank-gold-ink: #9a7638;
+  --rank-gold-soft: rgba(160, 120, 60, 0.11);
+  --rank-gold-on: #f8e9cb;
+  --rank-gold-bg: #87663a;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
   display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 14px var(--content-pad-x) 12px var(--content-pad-l);
-  /* 画布模式下去掉标题/筛选行下方的通栏分隔线（保留 1px 透明占位，避免内容位移） */
-  border-bottom: 1px solid transparent;
+  flex-direction: column;
+}
+:global(:root[data-theme='dark']) .panel {
+  --rank-gold-ink: #c8a877;
+  --rank-gold-soft: rgba(200, 168, 119, 0.16);
+  --rank-gold-on: #f8e9cb;
+  --rank-gold-bg: #7a5b34;
 }
 
-.contents {
+/* 第一行：内容分类（全部 / 系列剧 / 漫剧 / 真人剧 / AI剧） */
+.contentTabs {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 22px;
+  padding: 16px var(--content-pad-x) 0 var(--content-pad-l);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.contentTabs::-webkit-scrollbar {
+  display: none;
 }
 .cTab {
-  padding: 6px 12px;
-  border-radius: 15px;
-  font-size: 13px;
+  position: relative;
+  flex: 0 0 auto;
+  padding: 5px 0 10px;
+  font-size: 15px;
   color: var(--text-2);
-  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+  transition: color 0.15s ease;
 }
 .cTab:hover {
-  background: var(--bg-sunken);
   color: var(--text);
 }
 .cTabOn,
 .cTabOn:hover {
-  color: var(--accent);
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-
-.body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  gap: 0;
-}
-
-/* 左侧榜单切换：竖排文字列，贴着缩进线 */
-.boards {
-  flex: 0 0 auto;
-  /* 宽度要连缩进线一起算，否则榜单名会被压成竖排单字 */
-  width: calc(104px + var(--content-pad-l));
-  padding: 16px 8px 24px var(--content-pad-l);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.board {
-  position: relative;
-  padding: 8px 10px;
-  border-radius: 8px;
-  text-align: left;
-  font-size: 13px;
-  color: var(--text-2);
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.board:hover {
-  background: var(--bg-sunken);
-  color: var(--text);
-}
-.boardOn,
-.boardOn:hover {
-  color: var(--text);
+  font-size: 18px;
   font-weight: 700;
-  background: var(--accent-soft);
+  color: var(--text);
 }
-.boardOn::before {
+.cTabOn::after {
   content: '';
   position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 14px;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
   border-radius: 2px;
   background: var(--accent);
 }
 
-.main {
+/* 第二行：榜单胶囊 + 右侧档期 */
+.boardRow {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--content-pad-x) 12px var(--content-pad-l);
+}
+.boardScroller {
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
-  padding: 16px var(--content-pad-x) 28px 8px;
-}
-
-.boardHead {
-  position: relative;
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.boardHead h2 {
-  font-size: 17px;
-  font-weight: 800;
+.boardScroller::-webkit-scrollbar {
+  display: none;
 }
-.boardHead > span {
-  font-size: 11.5px;
-  color: var(--text-3);
+.board {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--bg-sunken);
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.board:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.boardOn,
+.boardOn:hover {
+  color: var(--rank-gold-on);
+  background: var(--rank-gold-bg);
+  font-weight: 600;
 }
 
-/* 档期切换：胶囊 + 下拉 */
+/* 档期切换：胶囊 + 下拉（放在 boardRow 外层滚动区之外，弹层才不会被裁） */
 .histWrap {
   position: relative;
+  flex: 0 0 auto;
   margin-left: auto;
 }
 .histBtn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 13px;
-  font-size: 12px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
   color: var(--text-2);
   background: var(--bg-sunken);
+  white-space: nowrap;
 }
 .histBtn:hover,
 .histBtnOn {
@@ -130,11 +136,10 @@
   border-right: 3.5px solid transparent;
   border-top: 4px solid currentColor;
 }
-
 .histPop {
   position: absolute;
   right: 0;
-  top: 32px;
+  top: 34px;
   z-index: 40;
   width: 216px;
   padding: 8px;
@@ -202,19 +207,29 @@
   font-weight: 600;
 }
 
-/* 榜单行：名次 + 封面 + 信息 */
+.main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px var(--content-pad-x) 28px var(--content-pad-l);
+}
+
+/* —— 榜单行：名次封面 + 剧名/推荐数、元信息、简介、标签 —— */
 .list {
+  max-width: 980px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 .row {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 14px;
   width: 100%;
-  padding: 16px 10px;
-  border-radius: 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 13px 8px;
+  border-radius: 10px;
   text-align: left;
   transition: background 0.15s ease;
 }
@@ -222,13 +237,12 @@
   background: var(--bg-sunken);
 }
 
-/* 封面：名次压在左上角（旧工程 rkPoster / rkBadge） */
 .poster {
   flex: 0 0 auto;
   position: relative;
-  width: 96px;
-  height: 132px;
-  border-radius: 10px;
+  width: 90px;
+  height: 124px;
+  border-radius: 8px;
   overflow: hidden;
   background: var(--bg-hover);
   box-shadow: var(--shadow-card);
@@ -244,29 +258,28 @@
   left: 0;
   top: 0;
   z-index: 2;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px 0 10px 0;
-  font-size: 12.5px;
+  border-radius: 8px 0 8px 0;
+  font-size: 12px;
   font-weight: 800;
   font-style: italic;
   letter-spacing: -0.3px;
   color: #fff;
-  background: rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(2px);
+  background: rgba(0, 0, 0, 0.55);
 }
 .p1 {
-  background: linear-gradient(135deg, #ffb02e, #ff5a3c);
+  background: linear-gradient(135deg, #ffc247, #f08a24);
 }
 .p2 {
-  background: linear-gradient(135deg, #2fd6c0, #14a3a0);
+  background: linear-gradient(135deg, #3fdac2, #17a99e);
 }
 .p3 {
-  background: linear-gradient(135deg, #5b9dff, #3856e6);
+  background: linear-gradient(135deg, #69a8ff, #4270e8);
 }
 
 .info {
@@ -274,8 +287,8 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 2px;
+  gap: 5px;
+  padding-top: 1px;
 }
 .nameLine {
   display: flex;
@@ -285,41 +298,39 @@
 }
 .nameLine b {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 右侧评分/热度：火苗 + 主题色，整组靠右对齐 */
+/* 右上推荐数：火苗 + 橙色，靠右对齐 */
 .heat {
   flex: none;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   font-style: normal;
-  color: var(--accent);
+  white-space: nowrap;
+  color: #ed6a35;
 }
-.flame {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 60%, #ff8a5c, var(--accent) 70%);
+.icon {
+  flex: none;
+  display: block;
 }
-.meta {
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-/* 热评：一行引号短评，超长省略 */
+.meta,
 .hot {
   font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2);
+  line-height: 1.45;
+  color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.hot {
+  color: var(--text-2);
 }
 
 /* 预告条：预告 · 档期 · 预约人数，右边挂预约按钮 */
@@ -328,16 +339,16 @@
   align-items: center;
   gap: 6px;
   max-width: 520px;
-  padding: 7px 12px;
-  border-radius: 9px;
+  padding: 6px 11px;
+  border-radius: 8px;
   background: var(--bg-sunken);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
 }
 .barLead {
-  color: #c8a877;
+  color: var(--rank-gold-ink);
   font-weight: 600;
 }
 .barLead::after {
@@ -359,7 +370,7 @@
   margin-left: auto;
   padding-left: 10px;
   font-weight: 600;
-  color: #c8a877;
+  color: var(--rank-gold-ink);
   cursor: pointer;
 }
 .reserveOn {
@@ -367,39 +378,42 @@
   font-weight: 500;
 }
 
-/* 标签行：评分 / 新剧 / 热度 / 收藏 / 点赞，照官方那种米色胶囊 */
+/* 标签行：评分 / 新剧 / 热度 / 点赞 / 收藏 */
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 2px;
+  gap: 7px;
+  margin-top: 3px;
 }
 .chip {
-  padding: 3px 10px;
-  border-radius: 9px;
-  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
   font-weight: 500;
   font-style: normal;
   line-height: 1.5;
-  color: #c8a877;
-  background: rgba(200, 168, 119, 0.19);
+  color: var(--rank-gold-ink);
+  background: var(--rank-gold-soft);
   white-space: nowrap;
 }
 .fresh {
-  color: #2fd6c0;
-  background: rgba(47, 214, 192, 0.16);
+  color: #1aa88f;
+  background: rgba(26, 168, 143, 0.13);
   font-weight: 600;
 }
 .rate {
-  color: var(--accent);
-  background: rgba(240, 50, 77, 0.12);
+  color: #dc7a2e;
+  background: rgba(220, 122, 46, 0.13);
 }
 .foot {
   font-size: 12px;
   color: var(--text-3);
 }
 
-/* ===== 首次/切榜加载骨架：与真实胶囊、榜单行同构，避免左右大片空白 ===== */
+/* ===== 加载骨架：与新布局同构 ===== */
 .sk {
   display: block;
   border-radius: 6px;
@@ -420,43 +434,35 @@
     background-position: 0 0;
   }
 }
-
-/* 顶部类型胶囊（对齐 .cTab 高度） */
 .skCTab {
   flex: 0 0 auto;
-  height: 31px;
-  border-radius: 15px;
+  height: 20px;
+  border-radius: 6px;
 }
-
-/* 左侧榜单胶囊（对齐 .board 行高与间距） */
 .skBoard {
   flex: 0 0 auto;
-  height: 34px;
-  margin-bottom: 2px;
-  border-radius: 8px;
+  height: 30px;
+  border-radius: 9px;
 }
-
-/* 榜单行：左封面 + 右文本条（对齐 .row / .poster / .info） */
 .skRow {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
-  padding: 16px 10px;
-  border-bottom: 1px solid var(--line);
+  gap: 14px;
+  padding: 13px 8px;
 }
 .skPoster {
   flex: 0 0 auto;
-  width: 96px;
-  height: 132px;
-  border-radius: 10px;
+  width: 90px;
+  height: 124px;
+  border-radius: 8px;
 }
 .skInfo {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding-top: 5px;
+  gap: 9px;
+  padding-top: 4px;
 }
 .skTitle {
   height: 16px;
@@ -468,7 +474,7 @@
   width: 26%;
   max-width: 180px;
 }
-.skHot {
+.skDesc {
   height: 12px;
   width: 56%;
   max-width: 420px;
@@ -476,7 +482,7 @@
 .skChips {
   display: flex;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .skChip {
   height: 20px;

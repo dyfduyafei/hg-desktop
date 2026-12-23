@@ -22,6 +22,8 @@ export interface ArtStageProps {
   onPause?: () => void
   onLoadingChange?: (loading: boolean) => void
   onEnded?: () => void
+  /** 静音状态变化（含默认静音起播的初始态），供 HUD 显示「开启声音」入口 */
+  onMutedChange?: (muted: boolean) => void
   /** <video> 发生致命错误（网络/解码/源不支持）；ABORTED(1) 不算失败 */
   onError?: (code: number | null) => void
   /** 点击画面（已接管 ArtPlayer 内置单击播放/暂停），由父级决定退出清屏或切换播放 */
@@ -80,8 +82,11 @@ export function ArtStage(props: ArtStageProps) {
     art.on('ready', () => {
       // 关掉 ArtPlayer 自带的左上角提示气泡（“播放”等），避免和 HUD 打架
       art.notice.show = ''
+      cbRef.current.onMutedChange?.(Boolean(art.video?.muted))
       cbRef.current.onReady?.(art)
     })
+    // 只要 <video> 的音量/静音态变化就同步，ArtPlayer 内部设置与外部直接改 video 都能覆盖
+    art.on('video:volumechange', () => cbRef.current.onMutedChange?.(Boolean(art.video?.muted)))
     art.on('video:loadedmetadata', () => cbRef.current.onMeta?.(art))
     art.on('video:durationchange', () => cbRef.current.onDuration?.(art))
     art.on('video:timeupdate', () => cbRef.current.onTime?.(art))

@@ -7,15 +7,8 @@ import { img } from '../api'
 import { Icon } from './Icon'
 import { GlobalSearch } from './GlobalSearch'
 import { UpdateProgressRing } from './UpdateProgressRing'
-import {
-  desktopRuntime,
-  isDragInteractive,
-  setMainAlwaysOnTop,
-  titlebarInvoke,
-  useMainAlwaysOnTop,
-} from '../app/windowMode'
+import { isDragInteractive, titlebarInvoke } from '../app/windowMode'
 import { getBuildInfo } from '../app/buildInfo'
-import { toggleMoyu, useMoyu } from '../app/moyu'
 import {
   restartDownloadedUpdate,
   showUpdateDialog,
@@ -61,7 +54,7 @@ export function TopBar() {
   const showSearch = route.group !== 'settings'
   /* 红绿灯右侧的统一返回：常驻占位，避免品牌图标随页面来回移动。
      只有「从别处进入」的页面可点，主导航页置灰禁用。
-     沉浸态（竖屏/小窗）下 AppShell 隐藏整条标题栏，播放页自己的返回按钮接管。 */
+     沉浸态（小窗 / 画面铺满）下 AppShell 隐藏整条标题栏，播放页自己的返回按钮接管。 */
   const canGoBack =
     route.group === 'play' ||
     route.group === 'series' ||
@@ -73,8 +66,6 @@ export function TopBar() {
   const brandVisible = useTopBarConfig((s) => s.brandVisible)
   const actionOrder = useTopBarConfig((s) => s.order)
   const actionHidden = useTopBarConfig((s) => s.hidden)
-  const mainTop = useMainAlwaysOnTop()
-  const moyu = useMoyu()
   const loggedIn = useAccount(isLoggedIn)
   const profile = useAccount((s) => s.profile)
   const openLogin = useAccount((s) => s.openLogin)
@@ -103,7 +94,6 @@ export function TopBar() {
 
   const renderAction = (key: TopBarActionKey) => {
     if (actionHidden[key]) return null
-    if ((key === 'pin' || key === 'moyu') && !desktopRuntime) return null
 
     if (key === 'downloads') {
       return (
@@ -175,49 +165,8 @@ export function TopBar() {
       )
     }
 
-    if (key === 'pin') {
-      return (
-        <button
-          key={key}
-          type="button"
-          className={`${css.iconBtn} ${mainTop ? css.iconBtnActive : ''}`}
-          aria-pressed={mainTop}
-          aria-label={mainTop ? '取消窗口置顶' : '窗口置顶'}
-          title={mainTop ? '取消窗口置顶' : '窗口置顶'}
-          onClick={() => setMainAlwaysOnTop(!mainTop)}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 17v5" />
-            <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-          </svg>
-        </button>
-      )
-    }
-
-    return (
-      <button
-        key={key}
-        type="button"
-        className={`${css.iconBtn} ${moyu ? css.iconBtnActive : ''}`}
-        aria-pressed={moyu}
-        aria-label={moyu ? '退出摸鱼模式' : '摸鱼模式'}
-        title={moyu ? '退出摸鱼模式' : '摸鱼模式'}
-        onClick={() => toggleMoyu()}
-      >
-        {moyu ? (
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.9 12S6.5 6.7 12 6.7 21.1 12 21.1 12 17.5 17.3 12 17.3 2.9 12 2.9 12Z" />
-            <circle cx="12" cy="12" r="2.6" />
-            <path d="M4.4 4.4 19.6 19.6" />
-          </svg>
-        ) : (
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.9 12S6.5 6.7 12 6.7 21.1 12 21.1 12 17.5 17.3 12 17.3 2.9 12 2.9 12Z" />
-            <circle cx="12" cy="12" r="2.6" />
-          </svg>
-        )}
-      </button>
-    )
+    /* 置顶 / 摸鱼入口已移到播放页右上 HUD，标题栏不再提供这两个图标 */
+    return null
   }
 
   return (

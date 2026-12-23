@@ -12,7 +12,7 @@
   background: transparent;
   color: rgba(255, 255, 255, 0.92);
   user-select: none;
-  /* 作为竖屏窄窗容器查询的查询容器 */
+  /* 作为窄屏容器查询的查询容器 */
   container-type: inline-size;
 }
 
@@ -496,6 +496,26 @@
   opacity: 1;
 }
 
+/* 画面铺满（纯观看态）：左下三处只展示信息，不再点开抽屉，也不给可点的悬浮反馈 */
+.hudHeat:disabled,
+.hudTitle:disabled,
+.hudHot:disabled {
+  cursor: default;
+}
+.hudHeat:disabled:hover {
+  opacity: 0.72;
+  background: rgba(20, 20, 24, 0.32);
+}
+.hudHeat[data-server-colors='true']:disabled:hover {
+  opacity: 0.64;
+}
+.hudTitle:disabled:hover {
+  opacity: 1;
+}
+.hudHot:disabled:hover .hudHotText {
+  opacity: 0.9;
+}
+
 /* ---------- 顶部 ---------- */
 .top {
   position: absolute;
@@ -531,6 +551,30 @@
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 静音起播时的「开启声音」入口：仅在 <video> 静音时渲染，点击后由 volumechange 收起 */
+.muteBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.muteBtn:hover {
+  background: rgba(0, 0, 0, 0.68);
 }
 
 .topIcon {
@@ -594,8 +638,9 @@
 }
 
 /* 常规大窗有全局标题栏，返回已统一到红绿灯右侧；这里隐藏播放卡内的旧返回，
-   避免同一屏出现两枚。竖屏/小窗沉浸态隐藏了标题栏，继续用自己的 .iconBtn。 */
-.root:not(.rootPortrait):not(.rootCompact) .iconBtn {
+   避免同一屏出现两枚。小窗沉浸态、以及「画面铺满」隐藏标题栏后，
+   继续用播放卡内自己的 .iconBtn。 */
+.root:not(.rootPortrait):not(.rootCompact):not(.frameFill) .iconBtn {
   display: none;
 }
 
@@ -764,13 +809,19 @@
   white-space: nowrap;
 }
 
-.textBtn:hover,
-.textBtnOn {
+.textBtn:hover {
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
 }
 
-/* 清晰度菜单 */
+/* 面板打开态用主题色，不用灰底 */
+.textBtnOn,
+.textBtnOn:hover {
+  background: transparent;
+  color: var(--accent, #f0324d);
+}
+
+/* 倍速 / 清晰度：窄条菜单。选中项用主题色 + 加粗标识，不再额外占一列 ✓。 */
 .menuWrap {
   position: relative;
 }
@@ -778,26 +829,26 @@
 .qualityMenu {
   position: absolute;
   right: 0;
-  bottom: 40px;
-  width: 156px;
-  padding: 6px;
-  border-radius: 12px;
-  background: rgba(26, 26, 30, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  bottom: 38px;
+  width: 88px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(26, 26, 30, var(--panelAlpha, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(18px);
 }
 
 .qualityItem {
   position: relative;
   width: 100%;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
+  justify-content: center;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.82);
 }
 
@@ -810,26 +861,34 @@
   font-weight: 600;
 }
 
-.check {
-  font-size: 12px;
-}
-
-.qualityHint {
-  padding: 7px 10px 3px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.4);
-}
-
 /* 控件自动隐藏 */
 .fadeOut {
   opacity: 0;
   pointer-events: none;
 }
 
-/* 沉浸态（竖屏/小窗）没有全局标题栏，HUD 淡出后仍要留顶部拖拽带，
+/* 静音起播时 HUD 淡出后仍留「开启声音」入口：否则没声音又看不到按钮，
+   用户会以为播放故障。改成 .top 自身不淡出、只淡出其它子项，静音按钮例外。 */
+.top.fadeOut {
+  opacity: 1;
+}
+
+.top.fadeOut .topScrim,
+.top.fadeOut .topRow > .iconBtn,
+.top.fadeOut .titles,
+.top.fadeOut .topActions > :not(.muteBtn) {
+  opacity: 0;
+}
+
+.top.fadeOut .muteBtn {
+  pointer-events: auto;
+}
+
+/* 沉浸态（小窗）没有全局标题栏，HUD 淡出后仍要留顶部拖拽带，
    否则控件一隐藏就再也拖不动窗口；鼠标移上去会 pokeControls 重新显示 HUD。
    常规大窗有 TopBar 可拖，不在这里改动点击穿透行为。 */
-.rootPortrait .top.fadeOut .topRow {
+.rootPortrait .top.fadeOut .topRow,
+.frameFill .top.fadeOut .topRow {
   pointer-events: auto;
 }
 
@@ -841,7 +900,7 @@
   width: 268px;
   padding: 12px 14px 10px;
   border-radius: 14px;
-  background: rgba(26, 26, 30, 0.96);
+  background: rgba(26, 26, 30, var(--panelAlpha, 0.96));
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(18px);
@@ -992,7 +1051,7 @@
   width: min(300px, 72vw);
   padding: 8px;
   border-radius: 12px;
-  background: rgba(22, 22, 24, 0.97);
+  background: rgba(22, 22, 24, var(--panelAlpha, 0.97));
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(18px);
@@ -1056,7 +1115,7 @@
   overflow: hidden;
   padding: 7px 10px;
   border-radius: 10px;
-  background: rgba(22, 22, 24, 0.96);
+  background: rgba(22, 22, 24, var(--panelAlpha, 0.96));
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
   color: rgba(255, 255, 255, 0.78);
@@ -1211,8 +1270,11 @@
   color: rgba(255, 255, 255, 0.32);
 }
 
-/* ---------- 清屏：整块铺满，控件让开，保留弹幕（看设置） ---------- */
-.clean {
+/* ---------- 画面铺满：播放卡外框贴边（纯观看态，UI 精简见 PlayPage.tsx） ----------
+   .root 常态 left 让出悬浮 rail，这里四边贴 0；.playerCard 去掉画布留白与圆角。
+   隐藏 chrome 见 AppShell，收互动入口与抽屉见 PlayPage.tsx；
+   与窄沉浸布局的 .rootPortrait 铺满规则互不依赖。 */
+.frameFill {
   top: 0;
   right: 0;
   bottom: 0;
@@ -1220,7 +1282,7 @@
   gap: 0;
 }
 
-.clean .playerCard {
+.frameFill .playerCard {
   margin: 0;
   border-radius: 0;
   box-shadow: none;
@@ -1283,21 +1345,87 @@
   display: none !important;
 }
 
-/* ---------- 播放设置面板 ---------- */
+/* ---------- 播放设置面板 ----------
+   按「播放控制 / 弹幕设置 / 默认 / 开发」四组组织：组标题带主题色竖条与上方细线，
+   组内控件统一行距且不再夹带横向分割线（共用弹幕块自带的线在此作用域内去掉）。 */
 .psMenu {
   width: 282px;
   max-height: min(74vh, 680px);
+  padding: 0 14px 12px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
+.psMenu .dmMenuHead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -14px 2px;
+  padding: 12px 14px 10px;
+  /* 头部常驻，比面板稍实一点，滚动时文字不糊；上一行是 calc 不被支持时的回退 */
+  background: rgba(26, 26, 30, var(--panelAlpha, 0.98));
+  background: rgba(26, 26, 30, calc(var(--panelAlpha, 0.96) + 0.06));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .psGroup {
-  margin: 14px 0 2px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 4px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.psGroup::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--accent, #f0324d);
+}
+
+/* 第一组紧跟固定头部，不需要再叠一条线 */
+.psMenu .dmMenuHead + .psGroup {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: none;
+}
+
+.psMenu .dmSwitchRow {
+  height: 32px;
+}
+
+.psMenu .dmSlider,
+.psMenu .dmBlockRow,
+.psMenu .dmMenuHint {
+  margin-top: 9px;
+}
+
+.psMenu .dmBlockRow,
+.psMenu .dmMenuHint {
+  padding-top: 0;
+  border-top: none;
+}
+
+.psMenu .dmMenuHint {
+  padding-bottom: 2px;
+  line-height: 1.55;
+}
+
+/* 自动连播说明：分割线从文案上方移到下方，作为与「倍速」等控件之间的分隔。
+   同样带 .psMenu 前缀，才能覆盖上面 .psMenu .dmMenuHint 的组内规则。 */
+.psMenu .psHint {
+  margin-top: 6px;
+  padding-top: 0;
+  padding-bottom: 10px;
+  border-top: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .psChipsRow {
@@ -1402,8 +1530,9 @@
   word-break: break-all;
 }
 
-/* ---------- 竖屏窄窗（容器查询，随播放区宽度而非整窗；置于文件末尾以覆盖基础值） ----------
-   仅收敛 HUD 安全边距与信息宽度；底部控件行的收纳/换行在竖屏模式单独处理。 */
+/* ---------- 窄屏容器查询（随播放区宽度而非整窗；置于文件末尾以覆盖基础值） ----------
+   收敛 HUD 安全边距与信息宽度；竖屏铺满窄窗另隐藏时间码与弹幕设置按钮。
+   compact / floating 小窗的控件收纳仍在下方 .rootPortrait/.rootCompact 单独处理。 */
 @container (max-width: 620px) {
   .topRow {
     gap: 8px;
@@ -1420,10 +1549,31 @@
     height: 30px;
   }
 
+  /* 竖屏窄窗里静音入口收成纯图标，说明留在 title */
+  .muteBtn {
+    width: 30px;
+    padding: 0;
+    margin-right: 2px;
+  }
+
+  .muteBtn span {
+    display: none;
+  }
+
   .info,
   .controls {
     padding-left: 14px;
     padding-right: 14px;
+  }
+
+  /* 竖屏窄窗（画面铺满按视频比例收窗）隐藏一部分底栏按钮：
+     只藏左侧的时间码与「弹幕 N」弹幕设置按钮；
+     保留上一集/播放/下一集，以及右侧 倍速/画质/画面铺满/设置 四个文字按钮
+     （「画面铺满」在铺满态下同时是退出入口）。
+     退出铺满、回到常规大窗后隐藏的两项全部恢复。 */
+  .frameFill .btnLeft > .timeCode,
+  .frameFill .btnLeft > .menuWrap {
+    display: none;
   }
 
   .scrubFull {
@@ -1454,7 +1604,7 @@
   }
 }
 
-/* ========== 竖屏模式（由真实视频分辨率驱动；Tauri 端系统窗口已同步收窄） ========== */
+/* ========== 窄沉浸布局（compact 小窗 / 应用内 floating 小窗共用） ========== */
 .rootPortrait {
   left: 0;
   background: #050507;
@@ -1478,7 +1628,8 @@
 }
 
 /* macOS 红绿灯浮在 webview 左上：返回/剧名右移避让，与灯组留出明显间隙 */
-.rootDesktop.rootPortrait .topRow {
+.rootDesktop.rootPortrait .topRow,
+.rootDesktop.frameFill .topRow {
   padding-left: 92px;
 }
 
@@ -1488,7 +1639,7 @@
   padding-right: 12px;
 }
 
-/* 竖屏视频顶部常有弹幕/字幕，加强渐变避免与返回标题叠在一起 */
+/* 窄窗顶部常有弹幕/字幕，加强渐变避免与返回标题叠在一起 */
 .rootPortrait .topScrim {
   inset: 0 0 -46px;
   background: linear-gradient(
@@ -1508,20 +1659,11 @@
   height: 30px;
 }
 
-/* 竖屏切换按钮：激活用主题色；横屏禁用弱化 */
+/* 右上 HUD 按钮激活态（小窗 / 置顶 / 摸鱼）：只把图标染成主题红，不留红底 */
 .topIconOn {
-  color: #fff;
-  background: rgba(240, 50, 77, 0.85);
-}
-
-.topIconOn:hover {
-  background: rgba(240, 50, 77, 1);
-}
-
-.topIcon:disabled {
-  opacity: 0.28;
-  cursor: default;
+  color: var(--accent, #f0324d);
   background: transparent;
+  opacity: 1;
 }
 
 /* 左下信息带收紧 */
@@ -1543,13 +1685,6 @@
 .rootPortrait .hudSide {
   right: 12px;
   gap: 14px;
-}
-
-/* 竖屏沉浸：进度通栏 + 单行控件，只留播放/上下集/清屏/设置。
-   时间码、弹幕输入、弹幕设置、倍速、清晰度打 .portraitHide 隐藏；
-   功能仍可从「设置」面板与右侧抽屉进入，小窗(.rootCompact)不受影响。 */
-.rootPortrait:not(.rootCompact) .portraitHide {
-  display: none;
 }
 
 .rootPortrait .controls {
@@ -1594,7 +1729,6 @@
   position: static;
 }
 
-.rootPortrait .qualityMenu,
 .rootPortrait .dmMenu {
   left: 12px;
   right: 12px;
@@ -1606,7 +1740,15 @@
   z-index: 60;
 }
 
-/* 选集/简介/评论/弹幕抽屉：窄窗全屏覆盖，不再以 348 侧栏挤压播放卡 */
+/* 倍速 / 清晰度在窄沉浸小窗里同样保持窄条，贴在控件区右侧 */
+.rootPortrait .qualityMenu {
+  right: 12px;
+  bottom: 84px;
+  z-index: 60;
+}
+
+/* 选集/简介/评论/弹幕抽屉：窄沉浸小窗全屏覆盖，不再以 348 侧栏挤压播放卡。
+   常规大窗（含画面铺满）保持挤压式抽屉；画面铺满为纯观看态，不提供抽屉。 */
 .rootPortrait .sideDrawer {
   position: absolute;
   inset: 0;
@@ -1693,7 +1835,7 @@
   display: none;
 }
 
-/* 常规操作按钮（竖屏/投屏/分享/更多/小窗入口）在小窗内全部隐藏，
+/* 常规操作按钮（投屏/分享/更多/小窗入口）在小窗内全部隐藏，
    只放行带 compactOnly 的还原/关闭。 */
 .rootCompact .topActions .topIcon:not(.compactOnly) {
   display: none;
@@ -1701,6 +1843,18 @@
 
 .rootCompact .topActions {
   gap: 2px;
+}
+
+/* compact 小窗里静音入口同样只留图标，不挤窄顶部 */
+.rootCompact .muteBtn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin-right: 2px;
+}
+
+.rootCompact .muteBtn span {
+  display: none;
 }
 
 .rootCompact .compactOnly {
@@ -1719,7 +1873,7 @@
   );
 }
 
-/* 底部只留进度 + 一行播控；覆盖竖屏模式的两行换行规则。 */
+/* 底部只留进度 + 一行播控；覆盖窄屏布局的两行换行规则。 */
 .rootCompact .bottom {
   padding-bottom: 8px;
 }
@@ -1802,7 +1956,7 @@
   border-radius: inherit;
 }
 
-/* 卡片在主窗右下角，不与 macOS 红绿灯相邻：撤销系统竖屏/小窗的左侧避让。 */
+/* 卡片在主窗右下角，不与 macOS 红绿灯相邻：撤销系统小窗的左侧避让。 */
 .rootDesktop.rootInAppMini .topRow,
 .rootInAppMini .topRow {
   padding-left: 10px;
@@ -1812,6 +1966,6 @@
   cursor: default;
 }
 
-/* 竖屏 = 沉浸窄窗：全局标题栏/侧栏已由 AppShell 隐藏，播放画面铺满整窗。
+/* 应用内小窗 = 沉浸窄窗：全局标题栏/侧栏已由 AppShell 隐藏，播放画面铺满整窗。
    沿用上方 .rootPortrait 的 left:0 / playerCard margin:0 / 红绿灯 92px 避让，
    不再为常驻 rail 让位，也不叠加画布圆角与阴影。 */

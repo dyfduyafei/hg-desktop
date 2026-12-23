@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useRoute, navigate } from './app/router'
 import { checkForUpdate } from './app/updateDialogStore'
+import { triggerSync } from './api'
 import { AppShell } from './layouts/AppShell'
 import UpdateDialog from './components/UpdateDialog'
 
@@ -13,6 +14,20 @@ export default function App() {
       void checkForUpdate(false)
     }, 5000)
     return () => window.clearTimeout(timer)
+  }, [])
+
+  // 窗口重新获焦时补拉一次云端改动；内核按类 60 秒节流，来回切窗口不会打爆接口
+  useEffect(() => {
+    const onFocus = () => triggerSync('all')
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') triggerSync('all')
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   // 默认落地页：我的-历史（后续接“启动页”设置）

@@ -1,27 +1,19 @@
 import { create } from 'zustand'
 
 /**
- * 标题栏配置：
+ * 标题栏图标默认状态：
  * - brandVisible 控制左上角 Logo + 应用名；
  * - order/hidden 控制头像左侧的功能图标（更新状态胶囊属于临时任务，不参与排序）；
  * - 头像/登录胶囊固定最右，不进入此配置。
+ * 置顶 / 摸鱼已移到播放页右上 HUD，也不再属于标题栏图标配置。
+ * 设置页已下线标题栏配置组，这里只保留默认状态供 TopBar 读取。
  */
-export type TopBarActionKey = 'downloads' | 'theme' | 'settings' | 'pin' | 'moyu'
-
-export const TOPBAR_ACTION_LABELS: Record<TopBarActionKey, string> = {
-  downloads: '下载',
-  theme: '主题切换',
-  settings: '设置',
-  pin: '窗口置顶',
-  moyu: '摸鱼模式',
-}
+export type TopBarActionKey = 'downloads' | 'theme' | 'settings'
 
 export const DEFAULT_TOPBAR_ACTION_ORDER: TopBarActionKey[] = [
   'downloads',
   'theme',
   'settings',
-  'pin',
-  'moyu',
 ]
 
 /** 下载入口在左侧导航已有，标题栏默认收起；用户可手动打开。 */

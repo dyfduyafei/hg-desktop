@@ -676,6 +676,13 @@ export const accountApi = {
     get<SyncStatus>(`/api/sync/status?series=${encodeURIComponent(series)}`),
   /** 立即拉一次云端：收藏、预约、历史、点赞 */
   syncRefresh: () => send<SyncState>('/api/sync/refresh', 'POST', {}),
+  /** 触发式拉取单个分类（或 all）：内核按类 60 秒节流并异步执行，可 fire-and-forget */
+  syncPull: (kind: 'collect' | 'reserve' | 'history' | 'like' | 'all' = 'all') =>
+    send<{ ok: boolean; started?: string[]; skipped?: string }>(
+      `/api/sync/pull?kind=${kind}`,
+      'POST',
+      {},
+    ),
   /** 批量问分类（真人剧 / 漫剧 / AI剧）：上游不直接给，靠详情里的表头推断 */
   mineKinds: (ids: string[]) =>
     get<{ kinds: Record<string, string> }>(
@@ -685,6 +692,14 @@ export const accountApi = {
     get<MineList>(`/api/mine/like?count=${count}&cursor=${encodeURIComponent(cursor)}`),
   follow: (cursor = '', count = 24) =>
     get<MineList>(`/api/mine/shelf?count=${count}&cursor=${encodeURIComponent(cursor)}`),
+}
+
+/**
+ * 触发式同步：进「我的」页、切 tab、窗口重新获焦时打一下，不阻塞界面。
+ * 内核侧按类 60 秒节流 + 并发去重，未登录会直接 401，这里都静默忽略。
+ */
+export function triggerSync(kind: 'collect' | 'reserve' | 'history' | 'like' | 'all' = 'all') {
+  void accountApi.syncPull(kind).catch(() => undefined)
 }
 
 // ---- 下载（内核 /api/dl/*，串行解析 + 边下边解密 + poster/NFO） ----
