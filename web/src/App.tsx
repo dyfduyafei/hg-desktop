@@ -8,11 +8,11 @@ import UpdateDialog from './components/UpdateDialog'
 export default function App() {
   const route = useRoute()
 
-  // 启动 5 秒后静默检查；同一版本只自动弹窗一次，手动检查不受此限制。
+  // 启动 1 秒后自动静默检查：只回写「关于」行和标题栏胶囊，不弹窗、不自动安装。
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void checkForUpdate(false)
-    }, 5000)
+    }, 1000)
     return () => window.clearTimeout(timer)
   }, [])
 

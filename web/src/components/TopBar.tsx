@@ -9,11 +9,7 @@ import { GlobalSearch } from './GlobalSearch'
 import { UpdateProgressRing } from './UpdateProgressRing'
 import { isDragInteractive, titlebarInvoke } from '../app/windowMode'
 import { getBuildInfo } from '../app/buildInfo'
-import {
-  restartDownloadedUpdate,
-  showUpdateDialog,
-  useUpdateDialog,
-} from '../app/updateDialogStore'
+import { showUpdateDialog, useUpdateDialog } from '../app/updateDialogStore'
 import appIcon from '../assets/app-icon.png'
 import css from './TopBar.module.css'
 
@@ -73,14 +69,13 @@ export function TopBar() {
   const updateStatus = updateDlg.status
   const updatePercent = updateDlg.progress?.percent ?? 0
   const showUpdateBadge =
-    updateDlg.promptMode === 'badge' &&
     !updateDlg.open &&
     updateStatus === 'available' &&
     Boolean(updateDlg.info?.available)
   const showDownloadPill = updateStatus === 'downloading'
-  const showReadyPill = updateStatus === 'ready'
+  const showReadyPill = updateStatus === 'ready' && !updateDlg.open
   const showInstallPill = updateStatus === 'installing' || updateStatus === 'restarting'
-  const showErrorPill = updateStatus === 'error' && !updateDlg.open
+  const showErrorPill = updateStatus === 'error' && updateDlg.manual && !updateDlg.open
   const errorPillText =
     updateDlg.retryAction === 'download'
       ? '下载失败'
@@ -279,8 +274,8 @@ export function TopBar() {
           <button
             type="button"
             className={`${css.updatePill} ${css.updatePillSoft} ${css.updatePillReady}`}
-            onClick={() => void restartDownloadedUpdate()}
-            title="重启并完成安装"
+            onClick={showUpdateDialog}
+            title="查看更新并完成安装"
           >
             <svg
               width="14"

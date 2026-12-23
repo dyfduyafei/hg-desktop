@@ -6,5 +6,9 @@ src-tauri/gen/
 *.log
 # 内核 sidecar 是预编译产物（Go 源码在旧工程里），CI 打包要用，所以进仓库
 !src-tauri/binaries/
-dist-release/
+# 发布产物不进仓库，但发版说明要进：CI 生成 latest.json 时读它当更新日志
+dist-release/*
+!dist-release/*/
+dist-release/*/*
+!dist-release/*/release-notes.md
 dist-shots/

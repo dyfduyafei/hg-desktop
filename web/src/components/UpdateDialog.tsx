@@ -14,29 +14,30 @@ import {
 } from '../app/updateDialogStore'
 
 function Notes({ version, remoteNotes }: { version?: string | null; remoteNotes?: string | null }) {
+  // 内置分组日志优先（干净、离线可用），更新清单里的纯文本兜底，最后才是通用兜底文案
+  const localNotes = version ? getReleaseNotes(version) : null
+  if (localNotes?.length) {
+    return (
+      <div className="hgUpdLocal">
+        {localNotes.map((group, index) => (
+          <section className="hgUpdGroup" key={`${group.title ?? 'notes'}-${index}`}>
+            {group.title ? <h4>{group.title}</h4> : null}
+            <ul>
+              {group.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )
+  }
+
   if (remoteNotes?.trim()) {
     return <div className="hgUpdNotes">{remoteNotes.trim()}</div>
   }
 
-  const localNotes = version ? getReleaseNotes(version) : null
-  if (!localNotes?.length) {
-    return <div className="hgUpdNotes">本次更新包含稳定性与兼容性改进。</div>
-  }
-
-  return (
-    <div className="hgUpdLocal">
-      {localNotes.map((group, index) => (
-        <section className="hgUpdGroup" key={`${group.title ?? 'notes'}-${index}`}>
-          {group.title ? <h4>{group.title}</h4> : null}
-          <ul>
-            {group.items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  )
+  return <div className="hgUpdNotes">本次更新包含稳定性与兼容性改进。</div>
 }
 
 export default function UpdateDialog() {
@@ -114,7 +115,7 @@ export default function UpdateDialog() {
     if (dlg.demo && restarting) return '演示完成，弹窗将自动关闭'
     if (dlg.status === 'available') return `当前 v${BUILD_VERSION} · 点击更新后后台下载，完成后再重启`
     if (downloading) return '下载可在后台继续，完成后标题栏会出现重启入口'
-    if (ready) return '更新包已校验完成，重启应用后完成安装'
+    if (ready) return '更新包已校验完成；稍后重启不会重新下载，退出应用后需重新下载'
     if (installing) return '正在替换应用文件，完成后将自动重启'
     if (restarting) return '应用即将重新打开'
     if (dlg.status === 'latest') return `当前版本 v${BUILD_VERSION}`

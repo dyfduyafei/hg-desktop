@@ -32,11 +32,9 @@ import appIcon from '../assets/app-icon.png'
 import { useDlCfg } from '../app/dlStore'
 import {
   BUILD_VERSION,
-  autoCheckOn,
   formatAgo,
   isDesktop,
   readLastCheck,
-  setAutoCheck,
   type UpdateInfo,
   type UpdateRecord,
 } from '../app/update'
@@ -45,7 +43,6 @@ import {
   formatBytes,
   formatEta,
   formatSpeed,
-  setPromptMode,
   showUpdateDialog,
   useUpdateDialog,
 } from '../app/updateDialogStore'
@@ -400,7 +397,6 @@ function AboutGroup() {
   const [err, setErr] = useState('')
   const [prog, setProg] = useState('')
   const [last, setLast] = useState<UpdateRecord | null>(() => readLastCheck())
-  const [auto, setAuto] = useState(() => autoCheckOn())
   const [logOpen, setLogOpen] = useState(false)
   /* 开发者选项彩蛋：解锁态只在内存，每次进入设置页都重新隐藏 */
   const [devUnlocked, setDevUnlocked] = useState(false)
@@ -409,6 +405,8 @@ function AboutGroup() {
   const tapRef = useRef({ n: 0, at: 0 })
   const upd = useUpdateDialog()
   const currentNotes = getReleaseNotes(BUILD_VERSION)
+  // 新版本日志优先用内置的分组数据，取不到再退回更新清单里的纯文本
+  const remoteNotes = info?.available && info.version ? getReleaseNotes(info.version) : null
 
   /* 连点版本号 5 次显示调试档位；1.5 秒内才算连点，避免日常误触 */
   const tapVersion = () => {
@@ -501,6 +499,11 @@ function AboutGroup() {
 
   const doCheck = async () => {
     if (updateBusy) return
+    // 更新包已就绪时「检查更新」直接打开确认框，别让 checkForUpdate 的守卫吞掉点击
+    if (upd.status === 'ready') {
+      showUpdateDialog()
+      return
+    }
     if (!isDesktop()) {
       setErr('浏览器预览里查不了更新，请在客户端里操作')
       return
@@ -581,57 +584,6 @@ function AboutGroup() {
           </div>
         </div>
 
-        <Row
-          title="自动检查更新"
-          sub="启动 5 秒后静默查一次，只提示不自动装"
-          control={
-            <div className={css.seg}>
-              <button
-                className={auto ? css.segOn : ''}
-                onClick={() => {
-                  setAuto(true)
-                  setAutoCheck(true)
-                }}
-              >
-                开
-              </button>
-              <button
-                className={!auto ? css.segOn : ''}
-                onClick={() => {
-                  setAuto(false)
-                  setAutoCheck(false)
-                }}
-              >
-                关
-              </button>
-            </div>
-          }
-        />
-
-        <Row
-          title="发现新版本时"
-          sub={
-            upd.promptMode === 'dialog'
-              ? '直接弹出更新窗口，展示更新日志和下载进度'
-              : '不打断当前操作，只在标题栏右上角显示新版本入口'
-          }
-          control={
-            <div className={css.seg}>
-              <button
-                className={upd.promptMode === 'dialog' ? css.segOn : ''}
-                onClick={() => setPromptMode('dialog')}
-              >
-                自动弹窗
-              </button>
-              <button
-                className={upd.promptMode === 'badge' ? css.segOn : ''}
-                onClick={() => setPromptMode('badge')}
-              >
-                标题栏提示
-              </button>
-            </div>
-          }
-        />
       </div>
 
       {devUnlocked ? (
@@ -691,10 +643,25 @@ function AboutGroup() {
               </button>
             </div>
             <div className={css.logBody}>
-              {info?.available && info.notes ? (
+              {info?.available ? (
                 <div className={css.logSec}>
                   <div className={css.logSecT}>新版本 v{info.version} 更新日志</div>
-                  <div className={css.logNotes}>{info.notes}</div>
+                  {remoteNotes ? (
+                    remoteNotes.map((group, groupIndex) => (
+                      <div className={css.logGroup} key={`new-${group.title ?? 'notes'}-${groupIndex}`}>
+                        {group.title ? <div className={css.logGroupT}>{group.title}</div> : null}
+                        <ul>
+                          {group.items.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))
+                  ) : info.notes ? (
+                    <div className={css.logNotes}>{info.notes}</div>
+                  ) : (
+                    <div className={css.logNotes}>暂无新版本更新日志。</div>
+                  )}
                 </div>
               ) : null}
               <div className={css.logSec}>

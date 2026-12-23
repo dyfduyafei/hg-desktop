@@ -6,12 +6,7 @@
  * 签名公钥也在那里；前端只负责触发和展示。
  */
 
-const AUTO_CHECK_KEY = 'hg.update.autoCheck'
 const LAST_KEY = 'hg.update.last'
-const NOTIFIED_KEY = 'hg.update.notified'
-const PROMPT_MODE_KEY = 'hg.update.promptMode'
-
-export type UpdatePromptMode = 'dialog' | 'badge'
 
 export type UpdateInfo = {
   available: boolean
@@ -49,18 +44,6 @@ export const isDesktop = () => Boolean(internals())
 export const BUILD_VERSION: string =
   typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0'
 
-/** 启动时自动查一次（默认开，只查不装） */
-export const autoCheckOn = () => localStorage.getItem(AUTO_CHECK_KEY) !== '0'
-export const setAutoCheck = (v: boolean) => localStorage.setItem(AUTO_CHECK_KEY, v ? '1' : '0')
-
-/** 发现新版本后的提醒方式：自动弹窗，或只在标题栏显示入口。 */
-/** 默认只在标题栏提示，不打断当前操作；想要弹窗的用户可在设置里改。 */
-export const getUpdatePromptMode = (): UpdatePromptMode =>
-  localStorage.getItem(PROMPT_MODE_KEY) === 'dialog' ? 'dialog' : 'badge'
-
-export const setUpdatePromptMode = (mode: UpdatePromptMode) =>
-  localStorage.setItem(PROMPT_MODE_KEY, mode)
-
 export function readLastCheck(): UpdateRecord | null {
   try {
     const raw = localStorage.getItem(LAST_KEY)
@@ -76,17 +59,6 @@ function writeLastCheck(rec: UpdateRecord) {
   } catch {
     /* 存不下就算了，不影响更新本身 */
   }
-}
-
-/** 同一个新版本只自动弹一次；手动检查不受这个标记限制 */
-export function shouldNotify(version?: string | null) {
-  if (!version) return false
-  if (localStorage.getItem(NOTIFIED_KEY) === version) return false
-  return true
-}
-
-export function markNotified(version?: string | null) {
-  if (version) localStorage.setItem(NOTIFIED_KEY, version)
 }
 
 export async function checkUpdate(): Promise<UpdateInfo> {
@@ -236,14 +208,4 @@ export function formatAgo(ts: number): string {
   if (sec < 3600) return `${Math.round(sec / 60)} 分钟前`
   if (sec < 86400) return `${Math.round(sec / 3600)} 小时前`
   return `${Math.round(sec / 86400)} 天前`
-}
-
-/** 启动时的静默检查：只返回结果，是否弹窗由 UI 状态层决定 */
-export async function silentCheck(): Promise<UpdateInfo | null> {
-  if (!isDesktop() || !autoCheckOn()) return null
-  try {
-    return await checkUpdate()
-  } catch {
-    return null
-  }
 }

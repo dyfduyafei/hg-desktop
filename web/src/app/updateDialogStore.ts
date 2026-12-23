@@ -1,18 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import {
-  autoCheckOn,
   BUILD_VERSION,
   checkUpdate,
   downloadUpdate,
-  getUpdatePromptMode,
   installDownloadedUpdate,
   installUpdate,
-  markNotified,
-  setUpdatePromptMode,
-  shouldNotify,
   type UpdateInfo,
   type UpdateProgress,
-  type UpdatePromptMode,
 } from './update'
 import { isDebugBuild } from './buildInfo'
 
@@ -37,8 +31,8 @@ export type UpdateDialogState = {
   speedBps: number
   etaSec: number | null
   error: string
+  /** 本次检查是否由用户手动发起：自动检查失败时不打扰，手动失败才提示。 */
   manual: boolean
-  promptMode: UpdatePromptMode
   /** 失败后主按钮应重试的动作。 */
   retryAction?: UpdateRetryAction
   /** 仅开发环境的假更新演示：不调用真实更新器。 */
@@ -54,7 +48,6 @@ const initialState: UpdateDialogState = {
   etaSec: null,
   error: '',
   manual: false,
-  promptMode: getUpdatePromptMode(),
 }
 
 let state = initialState
@@ -88,11 +81,6 @@ function getSnapshot() {
 
 export function useUpdateDialog() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
-
-export function setPromptMode(mode: UpdatePromptMode) {
-  setUpdatePromptMode(mode)
-  setState({ promptMode: mode })
 }
 
 function resetSpeedMeter() {
@@ -152,12 +140,11 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
     return state.info
   }
 
-  if (!manual) {
-    if (!autoCheckOn() || (await isDebugBuild())) return null
-  }
+  // 自动检查在开发/调试包里跳过；手动检查永远可以发起。
+  if (!manual && (await isDebugBuild())) return null
 
   clearDemoTimer()
-  // 手动检查也只做静默查询：结果回写到设置页「关于」行，不打断当前操作。
+  // 手动检查直接弹出更新窗口；自动检查只回写「关于」行与标题栏胶囊。
   setState({
     open: false,
     status: 'checking',
@@ -174,27 +161,19 @@ export async function checkForUpdate(manual = true): Promise<UpdateInfo | null> 
     const info = await checkUpdate()
 
     if (info.available && info.version) {
-      // 只有「自动检查 + 用户选了自动弹窗」才弹；手动检查一律静默，交给关于行与标题栏展示。
-      const autoPopup =
-        !manual && state.promptMode === 'dialog' && shouldNotify(info.version)
-      if (autoPopup) {
-        markNotified(info.version)
-        setState({ open: true, status: 'available', info, error: '' })
-      } else {
-        setState({ open: false, status: 'available', info, error: '' })
-      }
+      setState({ open: manual, status: 'available', info, error: '' })
     } else {
-      setState({
-        open: false,
-        status: 'latest',
-        info,
-        error: '',
-      })
+      setState({ open: manual, status: 'latest', info, error: '' })
     }
     return info
   } catch (error) {
     const message = String((error as Error)?.message || error).replace(/^Error:\s*/, '')
-    setState({ open: false, status: 'error', error: message, info: null, retryAction: 'check' })
+    if (manual) {
+      setState({ open: true, status: 'error', error: message, info: null, retryAction: 'check' })
+    } else {
+      // 启动时的自动检查失败完全静默：原因已写进上次检查记录，设置页「关于」行可查
+      setState({ open: false, status: 'idle', error: '', info: null, retryAction: undefined })
+    }
     return null
   }
 }
@@ -247,7 +226,6 @@ export function showDemoUpdateDialog() {
     etaSec: null,
     error: '',
     manual: true,
-    promptMode: 'dialog',
     retryAction: undefined,
     demo: true,
   })

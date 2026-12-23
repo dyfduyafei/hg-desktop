@@ -64,11 +64,32 @@ jobs:
 
           SIG=$(cat "$OUT/hg-desktop-$VERSION-aarch64.app.tar.gz.sig")
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/hg-desktop-$VERSION-aarch64.app.tar.gz"
-          VERSION="$VERSION" URL="$URL" SIG="$SIG" node -e '
+
+          # 更新清单带真正的更新日志：发版说明 md 转成纯文本（旧客户端用 pre-wrap 直接显示）
+          NOTES_FILE="dist-release/$VERSION/release-notes.md"
+          if [ -f "$NOTES_FILE" ]; then
+            NOTES=$(node -e '
+              const fs = require("fs");
+              const text = fs.readFileSync(process.argv[1], "utf8")
+                .split("\n")
+                .map((line) => line
+                  .replace(/^#{1,6}\s*/, "")
+                  .replace(/^\s*[-*]\s+/, "· ")
+                  .replace(/^\s+/, ""))
+                .join("\n")
+                .replace(/\n{3,}/g, "\n\n")
+                .trim();
+              process.stdout.write(text);
+            ' "$NOTES_FILE")
+          else
+            NOTES="本次更新包含稳定性与兼容性改进。"
+          fi
+
+          VERSION="$VERSION" URL="$URL" SIG="$SIG" NOTES="$NOTES" node -e '
             const fs = require("fs");
             const d = {
               version: process.env.VERSION,
-              notes: "详见 Release 说明。",
+              notes: process.env.NOTES,
               pub_date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
               platforms: {
                 "darwin-aarch64": { signature: process.env.SIG, url: process.env.URL },
